@@ -1,11 +1,12 @@
 # Plan: PHP sites -> static, hosted on Cloudflare Pages, one repo per site
 
-Status: tooling scaffolded 2026-09-03. Not yet run (Python not installed on the
-build machine yet - see RECOVERY.md).
+Status: tooling scaffolded and smoke-tested end to end 2026-09-03 (WSL2 Ubuntu,
+Python 3.12). Runs in `~/site-archiver`. Full crawl of the reference site not yet
+done. See RECOVERY.md for state and next steps.
 
 Reference site: http://fabletlcmod.com/ - hand-rolled PHP, query-string routing
-(`/?id=5`), plus a forum (`/forum`), a MediaWiki-style wiki (`/wiki/`), and a
-gallery (`/gallery`), which are third-party packages.
+(`/?id=5`), plus a forum (`/forum`, phpBB-style), a wiki (`/wiki/`, **DokuWiki**),
+and a gallery (`/gallery`), which are third-party packages.
 
 ---
 

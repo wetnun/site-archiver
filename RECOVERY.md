@@ -2,6 +2,14 @@
 
 Read this first if the session was lost. Full design is in `PLAN.md`.
 
+**Canonical location:** `~/site-archiver` (`/home/jon/site-archiver`) inside
+WSL2 Ubuntu-24.04. This is the git repo to work in and push from (git/GitHub
+auth is already configured in WSL). Run everything from a WSL shell, not
+Windows PowerShell. There is no Windows copy any more; a throwaway one existed
+at `D:\claude\site-archiver` during initial scaffolding and was removed.
+From Windows the tree is reachable at
+`\\wsl.localhost\Ubuntu-24.04\home\jon\site-archiver`.
+
 ## What this project is
 
 Convert 6-20 old hand-rolled PHP websites into static sites with identical URLs,
@@ -38,15 +46,18 @@ Reference site: http://fabletlcmod.com/ (custom PHP + `/?id=N` routing + phpBB-i
 
 ## CURRENT STATE (2026-09-03)
 
-- `site-archiver` tool fully scaffolded AND smoke-tested end to end:
-  `crawl --limit 40` -> `build` -> `verify` PASS on fabletlcmod.com.
-- Python 3.12.10 installed for the user via winget at
-  `%LOCALAPPDATA%\Programs\Python\Python312\python.exe`. venv at
-  `site-archiver\.venv`. Tool installed with `pip install -e .`.
-- `git` 2.55 available. `gh` NOT installed (winget id `GitHub.cli`). No Node yet
-  (needed only for `npx wrangler pages dev` local preview).
-- Only a 40-page sample crawl exists in `work/fabletlcmod.com/`. A FULL crawl has
-  not been run (the forum alone queued 6600+ URLs after 40 fetches).
+- `site-archiver` tool fully scaffolded AND smoke-tested end to end in WSL2
+  (Ubuntu 24.04, Python 3.12.3): `crawl --limit 25` -> `build` -> `verify` PASS
+  on fabletlcmod.com. Also verified working on Windows Python earlier; code is
+  pure-Python and OS-agnostic.
+- git repo at `~/site-archiver`, one commit (`cd8d12c`), branch `main`,
+  `core.autocrlf=false`. `work/` and `dist/` are gitignored.
+- `git` 2.43 in WSL with GitHub auth already set up (per user). `gh` CLI: check
+  with `which gh`; if missing, `sudo apt install gh` or use a plain
+  `git remote add` + `git push` in `archiver publish`. Node not required unless
+  you want `npx wrangler pages dev` local preview.
+- Only a ~25-page sample crawl exists in `work/fabletlcmod.com/`. A FULL crawl
+  has NOT been run (the forum alone queued 5000+ URLs after 25 fetches).
 
 ### What the sample run revealed about fabletlcmod.com
 
@@ -66,21 +77,19 @@ Reference site: http://fabletlcmod.com/ (custom PHP + `/?id=N` routing + phpBB-i
 
 ## HOW TO RESUME
 
-### 1. Environment (already done on this machine - repeat only on a fresh box)
-
-Python 3.12 is installed and the venv exists. To recreate:
+### 1. Environment (WSL2 Ubuntu; venv already created)
 
 ```
-winget install -e --id Python.Python.3.12 --scope user --accept-package-agreements --accept-source-agreements
-cd D:\claude\site-archiver
-& "$env:LOCALAPPDATA\Programs\Python\Python312\python.exe" -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -e .
+cd ~/site-archiver
+python3 -m venv .venv           # only if .venv is missing
+source .venv/bin/activate
+pip install -e .                # only if `archiver` is missing
+archiver list
 ```
 
-Optional: `winget install -e --id GitHub.cli` (for `archiver publish --create`).
-
-Run commands as `.\.venv\Scripts\python.exe -m archiver ...` (or activate the venv
-with `.\.venv\Scripts\Activate.ps1` then use `archiver ...`).
+If `python3 -m venv` errors, `sudo apt install -y python3.12-venv`.
+The examples below assume the venv is activated; otherwise prefix with
+`./.venv/bin/python -m archiver ...`.
 
 ### 2. Run the reference site (do a FULL crawl now)
 
