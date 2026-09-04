@@ -1,0 +1,16 @@
+# crawl state and emitted site repos
+/work/
+/dist/
+
+# python
+.venv/
+__pycache__/
+*.egg-info/
+*.pyc
+.pytest_cache/
+
+# editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

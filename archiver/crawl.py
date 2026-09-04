@@ -1,0 +1,176 @@
+"""BFS crawler for the live origin.
+
+Writes work/<domain>/manifest.json (keyed by scheme-insensitive route_key_full)
+and work/<domain>/frontier.json (pending URLs). Both are checkpointed so the
+crawl is resumable: re-running continues; pass fresh=True to start over.
+"""
+from __future__ import annotations
+
+import json
+import time
+from collections import deque
+from pathlib import Path
+
+import httpx
+from bs4 import BeautifulSoup
+
+from . import urls
+from .config import SiteConfig
+from .store import RawStore
+
+_LINK_ATTRS = [
+    ("a", "href"), ("link", "href"), ("script", "src"), ("img", "src"),
+    ("iframe", "src"), ("frame", "src"), ("area", "href"), ("embed", "src"),
+    ("object", "data"), ("source", "src"), ("audio", "src"), ("video", "poster"),
+]
+
+
+def _looks_html(content_type: str, body: bytes) -> bool:
+    if content_type in ("text/html", "application/xhtml+xml"):
+        return True
+    if not content_type and b"<html" in body[:4000].lower():
+        return True
+    return False
+
+
+def extract_links(html: bytes, page_url: str) -> list[str]:
+    soup = BeautifulSoup(html, "lxml")
+    base = page_url
+    b = soup.find("base", href=True)
+    if b and b.get("href"):
+        base = urls.absolutize(page_url, b["href"])
+    out: list[str] = []
+    for tag, attr in _LINK_ATTRS:
+        for el in soup.find_all(tag):
+            v = el.get(attr)
+            if v:
+                out.append(urls.absolutize(base, v))
+    for el in soup.find_all(["img", "source"]):
+        ss = el.get("srcset")
+        if not ss:
+            continue
+        for cand in ss.split(","):
+            u = cand.strip().split(" ")[0]
+            if u:
+                out.append(urls.absolutize(base, u))
+    return out
+
+
+def run(
+    cfg: SiteConfig,
+    work_dir: Path,
+    *,
+    limit: int | None = None,
+    fresh: bool = False,
+    seed_file: Path | None = None,
+    log=print,
+) -> dict:
+    work_dir = Path(work_dir)
+    work_dir.mkdir(parents=True, exist_ok=True)
+    store = RawStore(work_dir / "raw")
+    man_path = work_dir / "manifest.json"
+    fr_path = work_dir / "frontier.json"
+
+    manifest: dict = {}
+    frontier: deque[str] = deque()
+    seen: set[str] = set()
+
+    if not fresh and man_path.exists():
+        manifest = json.loads(man_path.read_text(encoding="utf-8"))
+        seen = set(manifest.keys())
+        if fr_path.exists():
+            frontier = deque(json.loads(fr_path.read_text(encoding="utf-8")))
+
+    seeds: list[str] = []
+    if fresh or not manifest:
+        seeds += [urls.absolutize(cfg.origin, s) for s in cfg.seeds]
+    if seed_file:
+        for line in Path(seed_file).read_text(encoding="utf-8").splitlines():
+            line = line.strip()
+            if line and not line.startswith("#"):
+                seeds.append(urls.absolutize(cfg.origin, line))
+    for s in seeds:
+        k = urls.route_key_full(s, cfg.crawl.drop_query_params)
+        if k not in seen:
+            frontier.append(s)
+
+    headers = {"User-Agent": cfg.crawl.user_agent, "Accept": "*/*"}
+    delay = cfg.crawl.delay_ms / 1000.0
+    fetched = 0
+
+    def checkpoint():
+        man_path.write_text(json.dumps(manifest, indent=1), encoding="utf-8")
+        fr_path.write_text(json.dumps(list(frontier)), encoding="utf-8")
+
+    with httpx.Client(
+        follow_redirects=True, headers=headers, timeout=cfg.crawl.timeout_s
+    ) as client:
+        while frontier:
+            raw_url = frontier.popleft()
+            key = urls.route_key_full(raw_url, cfg.crawl.drop_query_params)
+            if key in seen:
+                continue
+            if not urls.is_internal(raw_url, cfg.origin_host):
+                continue
+            if urls.excluded(raw_url, cfg.crawl.exclude_paths):
+                seen.add(key)
+                continue
+            seen.add(key)
+
+            try:
+                r = client.get(raw_url)
+            except Exception as e:  # noqa: BLE001 - record and move on
+                manifest[key] = {"requested": raw_url, "error": repr(e)}
+                continue
+
+            body = r.content
+            ct = r.headers.get("content-type", "").split(";")[0].strip().lower()
+            sha = store.put(body)
+            final = str(r.url)
+            final_key = urls.route_key_full(final, cfg.crawl.drop_query_params)
+            manifest[key] = {
+                "requested": raw_url,
+                "url": final,
+                "status": r.status_code,
+                "content_type": ct,
+                "bytes": len(body),
+                "sha256": sha,
+                "final_key": final_key,
+                "redirected": final_key != key,
+            }
+            seen.add(final_key)
+            fetched += 1
+
+            if r.status_code == 200 and _looks_html(ct, body):
+                for link in extract_links(body, final):
+                    lk = urls.route_key_full(link, cfg.crawl.drop_query_params)
+                    if (
+                        lk not in seen
+                        and urls.is_internal(link, cfg.origin_host)
+                        and not urls.excluded(link, cfg.crawl.exclude_paths)
+                    ):
+                        frontier.append(link)
+
+            if fetched % 25 == 0:
+                checkpoint()
+                log(f"  {fetched} fetched | {len(frontier)} queued | last: {raw_url}")
+
+            if limit and fetched >= limit:
+                log("reached --limit")
+                break
+            if len(manifest) >= cfg.crawl.max_pages:
+                log("reached crawl.max_pages")
+                break
+            time.sleep(delay)
+
+    checkpoint()
+    statuses: dict[int, int] = {}
+    for v in manifest.values():
+        s = v.get("status")
+        if s:
+            statuses[s] = statuses.get(s, 0) + 1
+    log(
+        f"crawl done: +{fetched} this run | {len(manifest)} records | "
+        f"{len(frontier)} queued | status counts: {dict(sorted(statuses.items()))}"
+    )
+    return manifest

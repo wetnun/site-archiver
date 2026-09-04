@@ -1,0 +1,91 @@
+"""Static verification: does every source 200 URL resolve in the build?"""
+from __future__ import annotations
+
+import json
+import re
+from datetime import datetime, timezone
+from pathlib import Path
+
+from . import urls
+from .config import SiteConfig
+
+
+def verify(cfg: SiteConfig, work_dir: Path, out_dir: Path, log=print) -> bool:
+    work_dir, out_dir = Path(work_dir), Path(out_dir)
+    manifest = json.loads((work_dir / "manifest.json").read_text(encoding="utf-8"))
+    pub = out_dir / "public"
+    rmap_path = out_dir / "archive" / "route-map.json"
+    rmap = json.loads(rmap_path.read_text(encoding="utf-8")) if rmap_path.exists() else {}
+    drop = cfg.crawl.drop_query_params
+
+    ok = {k: v for k, v in manifest.items() if v.get("status") == 200 and "sha256" in v}
+    errors = [v for v in manifest.values() if "error" in v]
+    non200 = sorted(
+        {v["status"] for v in manifest.values() if v.get("status") and v["status"] != 200}
+    )
+
+    missing: list[str] = []
+    pages = assets = routes = 0
+    for v in ok.values():
+        u = v["url"]
+        if urls.has_query(u, drop):
+            key = urls.route_key_path(u, drop)
+            tgt = rmap.get(key)
+            if not tgt or not (pub / tgt.lstrip("/")).is_file():
+                missing.append(f"{u}  ->  route {key}")
+            else:
+                routes += 1
+        else:
+            rel = urls.dest_path(u, drop)
+            p = pub / rel
+            if not p.is_file() or p.stat().st_size == 0:
+                missing.append(f"{u}  ->  {rel}")
+            elif rel.lower().endswith((".html", ".htm", ".php", ".phtml")):
+                pages += 1
+            else:
+                assets += 1
+
+    mixed: list[str] = []
+    pat = re.compile(r'(?:href|src|action)\s*=\s*["\']http://(?:www\.)?'
+                     + re.escape(cfg.origin_host), re.I)
+    for f in pub.rglob("*"):
+        if f.suffix.lower() not in (".html", ".htm", ".php", ".css"):
+            continue
+        try:
+            t = f.read_text(encoding="utf-8", errors="ignore")
+        except OSError:
+            continue
+        if pat.search(t):
+            mixed.append(str(f.relative_to(pub)))
+
+    fns_router = (out_dir / "functions" / "[[path]].js").is_file()
+
+    report = [
+        f"# verify: {cfg.domain}",
+        "",
+        f"- generated: {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC')}",
+        f"- manifest records: {len(manifest)}  (200: {len(ok)}, errors: {len(errors)})",
+        f"- non-200 statuses seen: {non200 or 'none'}",
+        f"- emitted pages: {pages}  assets: {assets}  query-routes resolved: {routes}",
+        f"- functions router present: {fns_router}  (route-map entries: {len(rmap)})",
+        f"- MISSING in build: {len(missing)}",
+        f"- mixed-content (http://{cfg.origin_host}) in output: {len(mixed)}",
+        "",
+    ]
+    if missing:
+        report += ["## missing", "", *[f"- {m}" for m in missing[:500]], ""]
+    if mixed:
+        report += ["## mixed-content files", "", *[f"- {m}" for m in mixed[:500]], ""]
+    if errors:
+        report += ["## crawl errors", "",
+                   *[f"- {e.get('requested')}: {e.get('error')}" for e in errors[:200]], ""]
+
+    (out_dir / "archive").mkdir(parents=True, exist_ok=True)
+    (out_dir / "archive" / "verify-report.md").write_text(
+        "\n".join(report), encoding="utf-8"
+    )
+
+    clean = not missing and not mixed
+    log("\n".join(report[:9]))
+    log(f"verify {'PASS' if clean else 'ISSUES'} -> {out_dir/'archive'/'verify-report.md'}")
+    return clean

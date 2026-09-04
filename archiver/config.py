@@ -1,0 +1,89 @@
+"""Per-site YAML config -> dataclasses."""
+from __future__ import annotations
+
+import dataclasses
+from pathlib import Path
+from urllib.parse import urlsplit
+
+import yaml
+
+
+@dataclasses.dataclass
+class CrawlCfg:
+    delay_ms: int = 750
+    concurrency: int = 2          # reserved; the v1 crawler is sequential
+    max_pages: int = 50000
+    timeout_s: int = 30
+    user_agent: str = (
+        "site-archiver/0.1 (+static archival crawl; run by the site owner)"
+    )
+    drop_query_params: list[str] = dataclasses.field(default_factory=lambda: [
+        "PHPSESSID", "sid", "s", "sort", "order", "start_from", "view", "mode",
+        "st", "sk", "hilit",
+    ])
+    exclude_paths: list[str] = dataclasses.field(default_factory=list)
+
+
+@dataclasses.dataclass
+class RewriteCfg:
+    https_internal: bool = True
+    keep_external_http: bool = True
+    neutralize_forms: bool = True
+
+
+@dataclasses.dataclass
+class Redirect:
+    from_: str
+    to: str
+    code: int = 301
+
+
+@dataclasses.dataclass
+class SiteConfig:
+    domain: str
+    origin: str
+    github_org: str = "REPLACE-ME-ORG"
+    repo_name: str = ""
+    seeds: list[str] = dataclasses.field(default_factory=lambda: ["/"])
+    url_enumeration: list[str] = dataclasses.field(default_factory=list)
+    crawl: CrawlCfg = dataclasses.field(default_factory=CrawlCfg)
+    rewrite: RewriteCfg = dataclasses.field(default_factory=RewriteCfg)
+    lfs_patterns: list[str] = dataclasses.field(default_factory=lambda: [
+        "*.zip", "*.7z", "*.rar", "*.gz", "*.bz2", "*.exe", "*.msi", "*.bin",
+        "*.iso", "*.dll",
+    ])
+    redirects: list[Redirect] = dataclasses.field(default_factory=list)
+
+    @property
+    def origin_host(self) -> str:
+        return (urlsplit(self.origin).hostname or self.domain).lower()
+
+    @property
+    def repo(self) -> str:
+        return self.repo_name or self.domain.replace(".", "-")
+
+    @classmethod
+    def load(cls, path: str | Path) -> "SiteConfig":
+        raw = yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}
+
+        def merge(dc_cls, key):
+            base = dataclasses.asdict(dc_cls())
+            base.update(raw.get(key) or {})
+            unknown = set(base) - {f.name for f in dataclasses.fields(dc_cls)}
+            if unknown:
+                raise ValueError(f"{path}: unknown {key} keys: {sorted(unknown)}")
+            return dc_cls(**base)
+
+        crawl = merge(CrawlCfg, "crawl")
+        rw = merge(RewriteCfg, "rewrite")
+        reds = [
+            Redirect(from_=r.get("from"), to=r.get("to"), code=int(r.get("code", 301)))
+            for r in (raw.get("redirects") or [])
+        ]
+        handled = {"crawl", "rewrite", "redirects"}
+        rest = {k: v for k, v in raw.items() if k not in handled}
+        allowed = {f.name for f in dataclasses.fields(cls)}
+        unknown = set(rest) - allowed
+        if unknown:
+            raise ValueError(f"{path}: unknown keys: {sorted(unknown)}")
+        return cls(crawl=crawl, rewrite=rw, redirects=reds, **rest)

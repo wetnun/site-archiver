@@ -1,0 +1,73 @@
+domain: fabletlcmod.com
+origin: http://fabletlcmod.com
+github_org: REPLACE-ME-ORG          # set once the GitHub org name is known
+repo_name: fabletlcmod-com
+
+seeds:
+  - /
+  - /?id=5
+  - /?id=6
+  - /wiki/
+  - /forum/
+  - /gallery/
+
+# Optional: SQL to run against the DB dump to list every content URL, then
+#   archiver crawl fabletlcmod.com --seed-file urls.txt
+# e.g. "SELECT CONCAT('/?id=', id) FROM content WHERE published = 1"
+url_enumeration: []
+
+crawl:
+  delay_ms: 750
+  max_pages: 60000
+  drop_query_params:
+    - PHPSESSID
+    - sid
+    - s
+    - sort
+    - order
+    - start_from
+    - view
+    - mode
+    - st
+    - sk
+    - hilit
+  exclude_paths:
+    - "*action=edit*"
+    - "*action=history*"
+    - "*action=raw*"
+    - "*Special:*"
+    - "*&oldid=*"
+    - "*?oldid=*"
+    - "*printable=yes*"
+    - "*view=print*"
+    - "*/ucp.php*"
+    - "*/posting.php*"
+    - "*/memberlist.php*"
+    - "*mode=quote*"
+    - "*mode=reply*"
+    - "*mode=email*"
+    - "*/login*"
+    - "*/logout*"
+    - "*/register*"
+    - "*/subscribe*"
+    - "*slideshow*"
+
+rewrite:
+  https_internal: true
+  keep_external_http: true
+  neutralize_forms: true
+
+lfs_patterns:
+  - "*.zip"
+  - "*.7z"
+  - "*.rar"
+  - "*.gz"
+  - "*.bz2"
+  - "*.exe"
+  - "*.msi"
+  - "*.bin"
+  - "*.iso"
+  - "*.pdf"
+
+redirects:
+  - { from: /index.php, to: /, code: 301 }
