@@ -18,7 +18,7 @@ url_enumeration: []
 
 crawl:
   delay_ms: 750
-  max_pages: 60000
+  max_pages: 20000
   drop_query_params:
     - PHPSESSID
     - sid
@@ -31,6 +31,8 @@ crawl:
     - st
     - sk
     - hilit
+    - g2_return        # Gallery2 "return to" URL - causes combinatorial duplicate pages
+    - g2_GALLERYSID
   exclude_paths:
     # --- DokuWiki (/wiki/doku.php) ---
     - "*do=login*"
@@ -56,7 +58,15 @@ crawl:
     - "*?oldid=*"
     - "*printable=yes*"
     - "*view=print*"
+    - "*/lib/exe/indexer.php*"    # DokuWiki fulltext-index AJAX endpoint; cache-busted -> infinite unique URLs
+    - "*/lib/exe/ajax.php*"
+    - "*/lib/exe/opensearch.php*"
     # --- FUDforum-style /forum/index.php?t=... ---
+    - "*t=error*"        # generic error page; each hit's own links spawn more error hits (crawl trap, confirmed)
+    - "*t=selmsg*"        # "jump to date" - combinatorial date x forum listing, no real content
+    - "*t=showposts*"     # per-user post listing - duplicates thread content
+    - "*t=finduser*"
+    - "*t=tree*"          # duplicate flat-tree view of a thread we already get via t=msg
     - "*goto=*"          # permalink redirectors -> bounce to a t=msg page we already crawl
     - "*t=post*"
     - "*t=search*"
@@ -66,14 +76,25 @@ crawl:
     - "*t=report*"
     - "*t=up&*"
     - "*t=down&*"
+    - "*t=ppost*"         # permalink-in-context-of-another-post; redundant with t=msg
     - "*mode=quote*"
     - "*mode=reply*"
     - "*mode=email*"
     - "*sendmail*"
+    - "*feed.php*"        # RSS/Atom - redundant with the HTML thread view
     - "*/ucp.php*"
     - "*/posting.php*"
     - "*/memberlist.php*"
-    # --- generic auth / gallery ---
+    # --- Gallery2: only follow the actual photo/album view, not every action ---
+    - "*g2_view=core.UserAdmin*"
+    - "*g2_view=core.UserLogin*"
+    - "*g2_view=core.Register*"
+    - "*g2_view=search.*"
+    - "*g2_view=rss.*"
+    - "*g2_view=comment.*"
+    - "*g2_view=exif.*"
+    - "*g2_controller=*"
+    # --- generic auth ---
     - "*/login*"
     - "*/logout*"
     - "*/register*"

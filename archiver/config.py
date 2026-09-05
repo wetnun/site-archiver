@@ -13,6 +13,7 @@ class CrawlCfg:
     delay_ms: int = 750
     concurrency: int = 2          # reserved; the v1 crawler is sequential
     max_pages: int = 50000
+    max_per_signature: int = 3000  # circuit breaker: cap fetches per (path + param-NAMES) shape
     timeout_s: int = 30
     user_agent: str = (
         "site-archiver/0.1 (+static archival crawl; run by the site owner)"

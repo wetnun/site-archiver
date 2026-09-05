@@ -140,6 +140,42 @@ Follow the generated checklist in `dist/fabletlcmod.com/README.md`.
 - Content-path redirects observed during crawl (requested != final, beyond a
   trailing slash) are auto-added to `public/_redirects`.
 
+## INCIDENT: first full crawl hit a crawl trap (2026-09-04)
+
+`archiver crawl fabletlcmod.com --fresh` ran ~23h overnight and consumed the
+entire `max_pages: 60000` budget with **371,453 URLs still queued** - i.e. it
+never got close to finishing. Breakdown of what got fetched: real content
+(`t=msg` threads ~6.5k, `t=getfile` attachments ~2.8k, DokuWiki pages ~357) was
+a small fraction; the rest was crawl-trap junk:
+
+- `t=error` (27k+ hits) - FUDforum's generic error page. Each error page's own
+  markup contains further malformed/stateful links, so following them
+  self-perpetuates. Root cause of most of the blowup.
+- `t=selmsg`, `t=showposts`, `t=finduser` - "jump to date" / per-user-post /
+  user-search views; combinatorial over date x forum, not real content.
+- `t=tree` - a duplicate flat-tree rendering of a thread already captured via
+  `t=msg`.
+- `feed.php` - redundant RSS/Atom per thread.
+- Gallery2 (`gallery/main.php`): `g2_return` (a URL-encoded "return to X"
+  param) made otherwise-identical pages look distinct for every referring
+  context - the real combinatorial multiplier. `g2_controller=exif.*`,
+  `g2_view=core.UserAdmin/UserLogin/Register/search.*/rss.*/comment.*` are
+  non-content actions, not photos/albums.
+- DokuWiki `/wiki/lib/exe/indexer.php` - fulltext-index AJAX endpoint called
+  with a cache-busting random number appended -> infinite unique URLs.
+
+**Fix applied** (commit after `399eccf`): added the above to `exclude_paths`,
+added `g2_return`/`g2_GALLERYSID` to `drop_query_params`, dropped `max_pages`
+to 20000 (real content is expected to be a few thousand pages, so the crawl
+should now terminate naturally well under that ceiling). Re-ran with `--fresh`
+since the poisoned 371k-URL frontier wasn't worth resuming from.
+
+**Lesson for the next site:** run a short `--limit 200-500` sample first and
+grep the manifest for `t=error`/high-count query-param signatures (see the
+one-liner in this section's git history / conversation) before committing to
+a full unattended crawl - a forum's error/search/date-jump/permalink-in-context
+features are the recurring trap shape, not a one-off to this site.
+
 ## TODO / KNOWN GAPS
 
 - `verify --deep`: spin up `wrangler pages dev public`, re-crawl the local build,

@@ -112,6 +112,19 @@ def q_slug(url: str, drop) -> str:
     return f"_q/{safe}-{h}.html"
 
 
+def signature(url: str, drop) -> str:
+    """Shape key ignoring param VALUES: path + sorted param NAMES.
+
+    Used only as a circuit breaker for runaway crawls (e.g. an app that emits
+    endless distinct query values for what is structurally the same page) - it
+    is deliberately coarser than route_key_path, which is the real dedupe key.
+    """
+    p = urlsplit(url)
+    path = _norm_path(p.path)
+    names = sorted({k for k, _ in parse_qsl(p.query, keep_blank_values=True)})
+    return path + "?" + ",".join(names)
+
+
 def excluded(url: str, patterns) -> bool:
     for pat in patterns:
         if fnmatch.fnmatch(url, pat):

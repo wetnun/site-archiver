@@ -74,12 +74,18 @@ def run(
     manifest: dict = {}
     frontier: deque[str] = deque()
     seen: set[str] = set()
+    sig_counts: dict[str, int] = {}
+    tripped: set[str] = set()
 
     if not fresh and man_path.exists():
         manifest = json.loads(man_path.read_text(encoding="utf-8"))
         seen = set(manifest.keys())
         if fr_path.exists():
             frontier = deque(json.loads(fr_path.read_text(encoding="utf-8")))
+        for v in manifest.values():
+            if "sha256" in v:
+                sig = urls.signature(v["url"], cfg.crawl.drop_query_params)
+                sig_counts[sig] = sig_counts.get(sig, 0) + 1
 
     seeds: list[str] = []
     if fresh or not manifest:
@@ -115,6 +121,19 @@ def run(
             if urls.excluded(raw_url, cfg.crawl.exclude_paths):
                 seen.add(key)
                 continue
+            sig = urls.signature(raw_url, cfg.crawl.drop_query_params)
+            if sig_counts.get(sig, 0) >= cfg.crawl.max_per_signature:
+                seen.add(key)
+                if sig not in tripped:
+                    tripped.add(sig)
+                    log(
+                        f"  !! circuit breaker: '{sig}' hit max_per_signature="
+                        f"{cfg.crawl.max_per_signature} - further URLs of this "
+                        f"shape are being skipped. If this is real content (a "
+                        f"big forum/wiki), raise crawl.max_per_signature; "
+                        f"otherwise add an exclude_paths pattern for it."
+                    )
+                continue
             seen.add(key)
 
             try:
@@ -139,6 +158,7 @@ def run(
                 "redirected": final_key != key,
             }
             seen.add(final_key)
+            sig_counts[sig] = sig_counts.get(sig, 0) + 1
             fetched += 1
 
             if r.status_code == 200 and _looks_html(ct, body):
@@ -173,4 +193,6 @@ def run(
         f"crawl done: +{fetched} this run | {len(manifest)} records | "
         f"{len(frontier)} queued | status counts: {dict(sorted(statuses.items()))}"
     )
+    if tripped:
+        log(f"circuit breaker tripped on {len(tripped)} URL shape(s): {sorted(tripped)}")
     return manifest
