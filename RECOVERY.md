@@ -176,6 +176,40 @@ one-liner in this section's git history / conversation) before committing to
 a full unattended crawl - a forum's error/search/date-jump/permalink-in-context
 features are the recurring trap shape, not a one-off to this site.
 
+### Round 2: the circuit breaker itself under- and over-shot (2026-09-05)
+
+Added `crawl.max_per_signature` (default 3000, see `archiver/urls.signature` +
+`archiver/crawl.py`) as a generic safety net: cap fetches per (path + sorted
+query-PARAM-NAMES) shape, log loudly, keep going instead of burning the whole
+`max_pages` budget blind. Re-ran `--fresh` with the round-1 excludes in place:
+finished cleanly this time (frontier drained to 0, no `max_pages` hit) at
+15,843 records - but the breaker tripped on 3 shapes, and it was RIGHT ONLY
+FOR ONE OF THEM:
+
+- `/forum/index.php?rand,t` (capped at 3000) - mixed two different `t=` values
+  under one shape bucket: `t=actions` (an activity-log page) and
+  `t=online_today` ("who's online right now"), both re-rendered fresh with a
+  new `rand=` cache-buster on every single request. Confirmed junk - added
+  `*t=actions*` and `*t=online_today*` to `exclude_paths`.
+- `/forum/index.php?start,t,th` (capped at 3000) - this is `t=msg&th=N&start=0`,
+  **the actual thread content** (100-150KB pages). WRONGLY capped: distinct
+  `th` values seen go up to 11139, i.e. this forum has thousands of real
+  threads, well past the default cap.
+- `/forum/index.php?id,t` (capped at 3000) - `t=getfile&id=N`, **real file
+  attachments** (up to 2.4MB each). WRONGLY capped: distinct `id` values go up
+  to 12027.
+
+Fix: raised `crawl.max_per_signature` to 20000 for this site (comfortably above
+the real thread/attachment counts, still far below a pathological blowup) and
+added the two confirmed-junk excludes. Re-running `--fresh` a third time.
+
+**Lesson:** the breaker's shape key (param NAMES only) can't tell "3000 real
+distinct threads" from "3000 junk pages of the same shape" - it only proves
+something needs a human look. Every time it trips, check what's actually in
+that bucket (see the inspection one-liner used here: filter manifest.json
+entries by `signature()`, print a few URLs + byte sizes) before deciding
+whether to exclude the shape or raise its cap. Don't assume a trip means junk.
+
 ## TODO / KNOWN GAPS
 
 - `verify --deep`: spin up `wrangler pages dev public`, re-crawl the local build,

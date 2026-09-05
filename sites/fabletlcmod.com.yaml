@@ -18,7 +18,8 @@ url_enumeration: []
 
 crawl:
   delay_ms: 750
-  max_pages: 20000
+  max_pages: 30000
+  max_per_signature: 20000   # this forum genuinely has 1000s of threads/attachments; 3000 truncated real content
   drop_query_params:
     - PHPSESSID
     - sid
@@ -77,6 +78,8 @@ crawl:
     - "*t=up&*"
     - "*t=down&*"
     - "*t=ppost*"         # permalink-in-context-of-another-post; redundant with t=msg
+    - "*t=actions*"       # activity log, re-rendered fresh (cache-busted via rand=) every request
+    - "*t=online_today*"  # "who's online now" - inherently unarchivable, also rand= cache-busted
     - "*mode=quote*"
     - "*mode=reply*"
     - "*mode=email*"
