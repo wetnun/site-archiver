@@ -22,7 +22,7 @@ and a gallery (`/gallery`), which are third-party packages.
 | Tooling | Python |
 | Repos | One GitHub org: `site-archiver` (tooling) + one repo per site |
 | Deploy | Cloudflare Pages <-> GitHub integration (push = deploy) |
-| Large files | Git LFS in each site repo |
+| Binary assets | **Cloudflare R2** (images + downloads). Repo is HTML/CSS/text only - no LFS. (Superseded the original "Git LFS" choice on 2026-09-05 once the reference site measured ~859 MB / 636 MB of it binary - LFS on GitHub free tier can't sustain that with per-deploy repo clones.) LFS path is still in the tool for `r2.public_base`-empty sites. |
 | HTML changes | Minimal - fix only what breaks HTTPS / internal linking |
 | Cloudflare | User owns the account; domains NOT yet on Cloudflare (nameserver migration needed per domain) |
 
@@ -31,12 +31,39 @@ and a gallery (`/gallery`), which are third-party packages.
 ## Pipeline
 
 ```
-crawl  ->  build (emit repo)  ->  verify  ->  publish
+crawl  ->  build (emit repo)  ->  verify  ->  upload-assets (R2)  ->  publish
 ```
 
 State between stages lives in a per-site working dir:
 `work/<domain>/` = `raw/` (content-addressed store) + `manifest.json` + `frontier.json`.
-Emitted per-site repo: `dist/<domain>/`.
+Emitted per-site repo: `dist/<domain>/` (HTML/CSS/text). Binary assets staged for
+R2 in `dist/<domain>/_assets/` (git-ignored) + `archive/r2-manifest.json`.
+
+---
+
+## Binary assets -> Cloudflare R2
+
+`build` classifies every 200 response by content-type. Anything not in
+`r2.keep_content_types` (defaults: html, css, js, xml, json, svg) is treated as a
+binary asset:
+
+- **not** written into `public/`; instead staged to `dist/<domain>/_assets/<key>`
+  and recorded in `archive/r2-manifest.json` (`key -> {sha256, content_type, bytes, src}`).
+- every HTML/CSS reference to it is rewritten to the absolute R2 URL
+  (`r2.public_base` + `/` + key).
+- **path assets** (`/gallery/d/x.jpg`) keep their path as the R2 key; asset-only
+  directories also get a wildcard `_redirects` rule so a direct hit still resolves.
+- **query assets** (`/forum/index.php?t=getfile&id=N`) are served by the Pages
+  Function: `ASSET_MAP[key]` -> 302 to R2 (`r2.getfile_mode: redirect`) or a
+  proxy `fetch` that keeps the URL bar (`proxy`). Filename comes from the crawl's
+  `Content-Disposition`, else `<id>.<ext-from-content-type>`.
+
+`archiver upload-assets <domain>` pushes `_assets/` to the bucket via R2's
+S3 API (boto3; `pip install 'site-archiver[r2]'`; env `R2_ACCOUNT_ID`,
+`R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`). Re-runs skip objects already present.
+
+When `r2.public_base` is empty the whole mechanism is off: binaries go into
+`public/` and are Git-LFS-tracked as originally planned.
 
 ---
 
@@ -74,10 +101,11 @@ site-archiver/
     urls.py        # URL canonicalization, url->file mapping, query-route keys, slugs
     store.py       # content-addressed raw-response store
     crawl.py       # BFS crawler: politeness, dedupe, link extraction, manifest
-    rewrite.py     # REGEX-based, document-preserving HTML/CSS URL rewriting
-    emit_repo.py   # assemble dist/<domain>/ (public/, functions/, _redirects, _headers, meta)
-    verify.py      # check every source 200 URL resolves in the build; mixed-content scan
-    publish.py     # git init + LFS + commit; optional `gh repo create --push`
+    rewrite.py     # REGEX-based, document-preserving HTML/CSS URL rewriting (+ R2 asset_map)
+    emit_repo.py   # assemble dist/<domain>/ (public/, functions/, _assets/, _redirects, meta)
+    r2.py          # `archiver upload-assets` - push _assets/ to R2 via S3 API (boto3)
+    verify.py      # check every source 200 URL resolves (public/ or staged R2); mixed-content scan
+    publish.py     # git init (+ LFS only if R2 inactive) + commit; optional `gh repo create --push`
   sites/
     fabletlcmod.com.yaml
     <domain>.yaml ...
@@ -117,21 +145,22 @@ redirects:
 
 ```
 <domain>/
-  public/
+  public/                  # committed to git
     index.html  styles.css  ...
-    wiki/**  forum/**  gallery/**
-    downloads/**            # LFS-tracked
-    _q/*.html               # query-string snapshots
+    wiki/**  forum/**  gallery/**   (HTML pages only)
+    _q/*                   # query-string snapshots (.html, and .zip/.jpg/... before R2 was added)
     _redirects  _headers  _routes.json
   functions/
-    [[path]].js             # query-string router (route map embedded)
+    [[path]].js            # query router: ?query HTML -> _q/ snapshot; ?query binary -> 302 R2
+  _assets/                 # GIT-IGNORED: binaries staged for `archiver upload-assets` -> R2
+    gallery/d/**  forum/_getfile/**  ...
   archive/
-    manifest.json           # provenance: every source URL, status, checksum, dest
+    manifest.json          # provenance: every source URL, status, checksum, dest / r2_key
     route-map.json
+    r2-manifest.json       # r2 key -> {sha256, content_type, bytes, src}
     verify-report.md
-  .gitattributes            # LFS patterns
-  wrangler.toml             # `npx wrangler pages dev public` for local preview
-  README.md                 # provenance + exact Cloudflare setup checklist
+  wrangler.toml            # `npx wrangler pages dev public` for local preview
+  README.md                # provenance + exact R2 + Cloudflare setup checklist
 ```
 
 ---
@@ -216,13 +245,18 @@ then attach the custom domain - keeps each cutover to minutes.
 ## Per-site iteration workflow
 
 ```
-# 1. add sites/<domain>.yaml
-archiver crawl   <domain>          # snapshot + manifest (resumable)
-archiver build   <domain>          # -> dist/<domain>/
-archiver verify  <domain>          # diff report; tune yaml; repeat
-archiver publish <domain> --create --org <ORG>
-# 2. do the Cloudflare checklist from dist/<domain>/README.md
+# 1. add sites/<domain>.yaml  (set r2.bucket + r2.public_base)
+archiver crawl         <domain>   # snapshot + manifest (resumable). Sample with --limit first!
+archiver build         <domain>   # -> dist/<domain>/ (public/ + _assets/)
+archiver verify        <domain>   # coverage report; tune yaml; repeat
+archiver upload-assets <domain>   # push _assets/ -> R2  (needs R2_* env vars)
+archiver publish       <domain> --create --org <ORG>
+# 2. do the R2 + Cloudflare checklist from dist/<domain>/README.md
 ```
+
+Always `crawl --limit 300` and eyeball the manifest for crawl traps
+(`t=error`, cache-busted `rand=`, combinatorial `g2_return`-style params)
+before starting a full unattended crawl - see the INCIDENT notes in RECOVERY.md.
 
 `fabletlcmod.com` is the reference implementation - it exercises every case
 (query-string routing, forum, wiki, gallery, binary downloads, cp1252,

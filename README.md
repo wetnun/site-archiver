@@ -1,31 +1,33 @@
 # site-archiver
 
-Turn old PHP websites into static sites with identical URLs, ready to host on
-Cloudflare Pages as one GitHub repo per site.
+Turn old PHP websites into static sites with identical URLs, hosted on Cloudflare
+Pages (HTML in a GitHub repo per site) + Cloudflare R2 (images and downloads).
 
 - **Design & rationale:** [PLAN.md](PLAN.md)
-- **Resume a lost session / environment setup:** [RECOVERY.md](RECOVERY.md)
+- **Resume a lost session / environment setup / incident log:** [RECOVERY.md](RECOVERY.md)
 
-## Quick start
+## Quick start (WSL2 / Linux)
 
 ```
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1          # Windows PowerShell
-# source .venv/bin/activate           # bash
-pip install -e .
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -e .            # add [r2] for the upload step: pip install -e '.[r2]'
 
-archiver list                          # show configured sites
-archiver crawl   fabletlcmod.com       # snapshot live site -> work/<domain>/
-archiver build   fabletlcmod.com       # emit static repo -> dist/<domain>/
-archiver verify  fabletlcmod.com       # check coverage -> dist/<domain>/archive/verify-report.md
-archiver publish fabletlcmod.com --create --org YOUR-GH-ORG
+archiver list                              # configured sites
+archiver crawl         fabletlcmod.com --limit 300   # SAMPLE first, eyeball for crawl traps
+archiver crawl         fabletlcmod.com               # then the full crawl (resumable)
+archiver build         fabletlcmod.com               # -> dist/<domain>/ (public/ + _assets/)
+archiver verify        fabletlcmod.com               # -> dist/<domain>/archive/verify-report.md
+archiver upload-assets fabletlcmod.com               # _assets/ -> R2 (needs R2_* env vars)
+archiver publish       fabletlcmod.com --create --org YOUR-GH-ORG
 ```
 
 ## Adding a site
 
-Copy `sites/fabletlcmod.com.yaml` to `sites/<domain>.yaml` and edit `domain`,
-`origin`, `repo_name`, `seeds`, and `crawl.exclude_paths`. Then run the four
-commands above.
+Copy `sites/fabletlcmod.com.yaml` to `sites/<domain>.yaml`; edit `domain`,
+`origin`, `repo_name`, `github_org`, `seeds`, `crawl.exclude_paths`, and the
+`r2` block (`bucket`, `public_base`). Always sample-crawl with `--limit` and
+scan the manifest for crawl traps before a full run (see RECOVERY.md).
 
 ## Commands
 
@@ -33,9 +35,11 @@ commands above.
 |---|---|
 | `archiver list` | List sites with a config in `sites/`. |
 | `archiver paths <domain>` | Print the work/dist paths for a site. |
-| `archiver crawl <domain>` | BFS crawl of the live origin. Resumable; `--fresh`, `--limit N`, `--seed-file FILE`. |
-| `archiver build <domain>` | Rewrite + assemble `dist/<domain>/` (public/, functions/, _redirects, _headers, meta). |
-| `archiver verify <domain>` | Confirm every source 200 URL resolves in the build; mixed-content scan. |
-| `archiver publish <domain>` | `git init` + LFS + commit in `dist/<domain>/`; `--create --org ORG` also runs `gh repo create --push`. |
+| `archiver crawl <domain>` | BFS crawl of the live origin. Resumable; `--fresh`, `--limit N`, `--seed-file FILE`. Circuit breaker: `crawl.max_per_signature`. |
+| `archiver build <domain>` | Rewrite + assemble `dist/<domain>/`: `public/` (HTML/CSS/text), `functions/`, `_assets/` (binaries staged for R2), `archive/`. |
+| `archiver verify <domain>` | Confirm every crawled 200 URL resolves (in `public/` or staged for R2); mixed-content scan. |
+| `archiver upload-assets <domain>` | Push `_assets/` to the site's R2 bucket via the S3 API. `--dry-run`, `--overwrite`. Env: `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`. |
+| `archiver publish <domain>` | `git init` + commit in `dist/<domain>/` (LFS only if R2 inactive); `--create --org ORG` also runs `gh repo create --push`. |
 
-`work/` and `dist/` are gitignored.
+`work/` and `dist/` are gitignored. When `r2.public_base` is empty the R2 path is
+off and binaries go into `public/` with Git LFS instead.

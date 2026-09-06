@@ -32,7 +32,13 @@ Reference site: http://fabletlcmod.com/ (custom PHP + `/?id=N` routing + phpBB-i
   domain with dots -> hyphens, e.g. `fabletlcmod.com` -> `fabletlcmod-com`.
 - Deploy via Cloudflare Pages <-> GitHub integration (push = deploy),
   output dir `public`, no build command.
-- Large binaries via Git LFS in each site repo.
+- Binary assets (images + downloads) -> **Cloudflare R2**, NOT Git LFS.
+  (Changed 2026-09-05: the reference site is ~859 MB, 636 MB of it binary;
+  LFS on GitHub free tier can't take that with per-deploy repo clones.
+  User picked "R2 for downloads + images"; repo = HTML/CSS/text only.
+  The tool still supports LFS when `r2.public_base` is empty.)
+- Attachments keep their real filenames via a Content-Disposition-capturing
+  re-crawl (user asked for this).
 - HTML rewriting is minimal / document-preserving (regex, not a DOM reparse).
 - User is the Cloudflare account owner. Domains are NOT on Cloudflare yet -
   nameserver migration per domain is required and only the user can do it.
@@ -41,39 +47,62 @@ Reference site: http://fabletlcmod.com/ (custom PHP + `/?id=N` routing + phpBB-i
 
 - GitHub org name -> currently the placeholder `REPLACE-ME-ORG` in
   `sites/*.yaml`. Set `github_org:` there (or pass `--org` to `archiver publish`).
+- R2 bucket name + public base URL. `sites/fabletlcmod.com.yaml` currently
+  assumes bucket `fabletlcmod-assets` served at `https://assets.fabletlcmod.com`
+  (an R2 custom domain). If they use the `pub-xxxx.r2.dev` URL instead, set
+  `r2.public_base` to that and re-run `archiver build`.
+- R2 API credentials in the env for `archiver upload-assets`:
+  `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`
+  (+ `pip install 'site-archiver[r2]'` for boto3).
 - Optional: DB SQL to enumerate every content URL, per site -> `url_enumeration:`.
 - Confirmation that logged-out snapshots of forum/wiki are acceptable (assumed yes).
 
-## CURRENT STATE (2026-09-03)
+## CURRENT STATE (2026-09-05)
 
-- `site-archiver` tool fully scaffolded AND smoke-tested end to end in WSL2
-  (Ubuntu 24.04, Python 3.12.3): `crawl --limit 25` -> `build` -> `verify` PASS
-  on fabletlcmod.com. Also verified working on Windows Python earlier; code is
-  pure-Python and OS-agnostic.
-- git repo at `~/site-archiver`, one commit (`cd8d12c`), branch `main`,
-  `core.autocrlf=false`. `work/` and `dist/` are gitignored.
-- `git` 2.43 in WSL with GitHub auth already set up (per user). `gh` CLI: check
-  with `which gh`; if missing, `sudo apt install gh` or use a plain
-  `git remote add` + `git push` in `archiver publish`. Node not required unless
-  you want `npx wrangler pages dev` local preview.
-- Only a ~25-page sample crawl exists in `work/fabletlcmod.com/`. A FULL crawl
-  has NOT been run (the forum alone queued 5000+ URLs after 25 fetches).
+- `site-archiver` runs in WSL2 (`~/site-archiver`, Ubuntu 24.04, Python 3.12.3),
+  venv `.venv`, `pip install -e .` done. git `main`, `core.autocrlf=false`,
+  `work/` + `dist/` git-ignored. `git` 2.43 with GitHub auth set up. `gh` NOT
+  installed. Latest commit around `53608cb` (R2 pipeline).
+- Pipeline proven end to end on fabletlcmod.com through 3 full crawls (see
+  INCIDENT below). Crawl #3 finished clean: 13,770 records, frontier drained,
+  no traps. Real content: ~6,600 HTML pages, ~2,800 binary attachments/images,
+  ~859 MB total (349 MB images, 287 MB downloads, 221 MB HTML).
+- **IN PROGRESS: crawl #4** (task in the harness, `python -u -m archiver crawl
+  fabletlcmod.com --fresh`), the header-capturing re-crawl so attachments get
+  real filenames. Started ~2026-09-05 03:xx UTC, ~13-15k requests + ~859 MB,
+  expect several hours. Log: `work/fabletlcmod.com/crawl.log`.
+- **R2 offload pipeline built but NOT yet exercised on real data.** Unit-checked
+  only (`_r2_key`, config load, `ext_for`). `archiver build` / `verify` /
+  `upload-assets` have not run against a full crawl with the new code.
 
-### What the sample run revealed about fabletlcmod.com
+### NEXT ACTIONS (in order)
 
-- Wiki is **DokuWiki** (`/wiki/doku.php?id=...`, `:` namespaces -> `%3A`), not
-  MediaWiki. Forum is a phpBB-style app at `/forum/index.php?t=msg&th=NNNN`.
-  Gallery redirects `/gallery/` -> `/gallery/main.php`.
-- Forum causes frontier explosion as predicted -> needs `exclude_paths` tuning
-  after a real crawl (permalink `goto=` redirectors, `t=msg` print/quote variants).
-- DokuWiki junk to exclude/drop next: `do=login|media|recent|index|edit`,
-  params `sectok`, `ns`, `rev`, `at`, `tab_details`, `image`.
-- AUTO-REDIRECT BUG TO CHECK: sample emitted `/wiki/  /wiki/doku.php  301` and
-  `/gallery/  /gallery/main.php  301`. The gallery one is fine; the `/wiki/` one
-  may break the wiki entry point if the real start page is `doku.php?id=start`.
-  Revisit `emit_repo._write_redirects` / the auto-redirect heuristic against a
-  full crawl; consider suppressing auto-redirects whose target is a bare
-  `*.php` front controller.
+1. When crawl #4 completes: check `crawl.log` tail + status counts. Expect ~4,300
+   `t=getfile` 500s (dead attachments on the origin - harmless, filtered by
+   `status==200`; NOT our fault, 0-byte bodies).
+2. `archiver build fabletlcmod.com` - first real R2 build. Inspect
+   `dist/fabletlcmod.com/`: `_assets/` layout, `archive/r2-manifest.json`,
+   `functions/[[path]].js` ASSET_MAP, `public/_redirects` asset-dir rules,
+   a few rewritten HTML files (grep for `assets.fabletlcmod.com`).
+3. `archiver verify fabletlcmod.com` - expect PASS (R2-aware now).
+4. Check the `/wiki/ -> /wiki/doku.php 301` auto-redirect against the full crawl
+   (still an open question - does it break the wiki landing page?).
+5. Local preview: `npx wrangler pages dev dist/fabletlcmod.com/public`
+   (needs Node - not installed yet; `sudo apt install nodejs npm` or nvm).
+6. Get GitHub org + real R2 bucket/domain from the user; `upload-assets`; `publish`.
+
+### fabletlcmod.com facts learned
+
+- Wiki = **DokuWiki** (`/wiki/doku.php?id=ns%3Apage`). Forum = **FUDforum**
+  (`/forum/index.php?t=msg&th=N&start=M`; `t=` is the view type). Gallery =
+  **Gallery2** (`/gallery/main.php?g2_view=...`, `/gallery/v/<album>/`,
+  `/gallery/d/<id>/<file>` for image data).
+- Forum has ~4,300+ real threads (`th` up to 11139) and ~3,100+ attachments
+  (`id` up to 12027); ~69% of `t=getfile` links are dead (500, 0 bytes).
+- AUTO-REDIRECT BUG STILL OPEN: build emits `/wiki/ -> /wiki/doku.php 301` and
+  `/gallery/ -> /gallery/main.php 301`. Gallery one is fine. Verify the wiki one
+  doesn't break `/wiki/` as an entry point; if it does, suppress auto-redirects
+  whose target is a bare `*.php` front controller in `emit_repo`.
 
 ## HOW TO RESUME
 
@@ -91,27 +120,30 @@ If `python3 -m venv` errors, `sudo apt install -y python3.12-venv`.
 The examples below assume the venv is activated; otherwise prefix with
 `./.venv/bin/python -m archiver ...`.
 
-### 2. Run the reference site (do a FULL crawl now)
+### 2. Run the reference site
 
 ```
-archiver crawl   fabletlcmod.com          # resumable; --fresh to restart, --limit N to sample
-archiver build   fabletlcmod.com
-archiver verify  fabletlcmod.com          # read dist/fabletlcmod.com/archive/verify-report.md
+archiver crawl         fabletlcmod.com     # resumable; --fresh to restart, --limit N to sample
+archiver build         fabletlcmod.com     # -> dist/fabletlcmod.com/ (public/ + _assets/)
+archiver verify        fabletlcmod.com     # read dist/fabletlcmod.com/archive/verify-report.md
+archiver upload-assets fabletlcmod.com --dry-run   # then without --dry-run once R2_* env is set
 ```
 
-Iterate: tune `sites/fabletlcmod.com.yaml` (`exclude_paths`, `drop_query_params`),
-re-crawl, re-build, re-verify until the report is clean.
+Iterate: tune `sites/fabletlcmod.com.yaml` (`exclude_paths`, `drop_query_params`,
+`crawl.max_per_signature`), re-crawl, re-build, re-verify until clean.
 
 ### 3. Publish (after the org name is known)
 
 ```
-archiver publish fabletlcmod.com --create --org <ORG>     # needs `gh` authenticated
-# or without gh: archiver publish prints the manual git+LFS commands
+archiver publish fabletlcmod.com --create --org <ORG>     # needs `gh` (not installed) or manual push
+# without gh: `archiver publish` prints the git remote add + push commands
 ```
 
-### 4. Cloudflare (user does this)
+### 4. R2 + Cloudflare (user does this)
 
-Follow the generated checklist in `dist/fabletlcmod.com/README.md`.
+Follow the generated checklist in `dist/fabletlcmod.com/README.md`: create the R2
+bucket + public domain, `archiver upload-assets`, then add the Cloudflare zone,
+connect Pages to the repo, migrate nameservers, attach the custom domain.
 
 ## KEY FILE / DATA LOCATIONS
 
@@ -131,10 +163,25 @@ Follow the generated checklist in `dist/fabletlcmod.com/README.md`.
   MUST stay byte-identical - change them together.
 - URL -> file mapping (`archiver/urls.py`): trailing slash -> `index.html`;
   extensionless -> `.html`; keep `.php` / `.css` / image extensions as-is;
-  query URLs -> `_q/<sanitized>-<sha1_8>.html`.
+  query URLs -> `_q/<sanitized>-<sha1_8>.<ext>` where `<ext>` comes from the
+  response content-type / Content-Disposition (`urls.ext_for`) - NOT always
+  `.html` any more.
 - Rewrite (`archiver/rewrite.py`) only edits href/src/srcset/poster/data/action
   attrs + CSS `url()`. Internal absolute -> root-relative; externals untouched;
-  search/login/post `<form>`s get `onsubmit="return false"`.
+  search/login/post `<form>`s get `onsubmit="return false"`. Also: internal refs
+  whose route-key is in `asset_map` -> absolute R2 URL.
+- **R2 offload** (`archiver/emit_repo.py`, active when `r2.public_base` set):
+  every 200 response whose content-type is not in `r2.keep_content_types` is
+  staged to `dist/<domain>/_assets/<key>` (git-ignored) + `archive/r2-manifest.json`
+  instead of `public/`. Path assets keep their path as the R2 key; `?query`
+  binaries get `<dir>/_getfile/<id>-<dispositionname>` or `<id>.<ext>`. HTML refs
+  are rewritten to `r2.public_base + '/' + key`. `?query` binaries are served by
+  the Pages Function (`ASSET_MAP`) as 302 -> R2 (`r2.getfile_mode`, or `proxy`).
+  Asset-only directories also get wildcard `_redirects` rules for direct hits.
+  `archiver upload-assets <domain>` pushes `_assets/` to R2 via the S3 API
+  (boto3; `R2_ACCOUNT_ID` / `R2_ACCESS_KEY_ID` / `R2_SECRET_ACCESS_KEY`).
+- The two canonicalizers that MUST stay byte-identical: `urls.route_key_path`
+  (Python) and `canonKey()` in `templates/functions_router.js` (JS).
 - Encoding: HTML re-saved UTF-8 only if it decoded clean as UTF-8; else kept as
   cp1252 bytes + charset declared in `public/_headers`.
 - Content-path redirects observed during crawl (requested != final, beyond a
