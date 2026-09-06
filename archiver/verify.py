@@ -86,7 +86,8 @@ def verify(cfg: SiteConfig, work_dir: Path, out_dir: Path, log=print) -> bool:
         f"- non-200 statuses seen: {non200 or 'none'}",
         f"- emitted pages: {pages}  kept assets: {kept_assets}  "
         f"query snapshots resolved: {routes}",
-        f"- R2 assets staged: {r2_assets}/{len(r2man)}  ({r2_bytes/1e6:.1f} MB)",
+        f"- R2 assets: {r2_assets} source URLs -> {len(r2man)} objects staged "
+        f"({r2_bytes/1e6:.1f} MB)",
         f"- functions router present: {fns_router}  (route-map entries: {len(rmap)})",
         f"- MISSING in build: {len(missing)}",
         f"- mixed-content (http://{cfg.origin_host}) in output: {len(mixed)}",

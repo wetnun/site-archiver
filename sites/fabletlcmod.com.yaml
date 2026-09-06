@@ -32,6 +32,7 @@ crawl:
     - st
     - sk
     - hilit
+    - private          # FUDforum ?t=getfile&id=N vs &id=N&private=0 are the same file
     - g2_return        # Gallery2 "return to" URL - causes combinatorial duplicate pages
     - g2_GALLERYSID
   exclude_paths:

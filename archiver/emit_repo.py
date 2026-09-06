@@ -172,7 +172,12 @@ def build(cfg: SiteConfig, work_dir: Path, out_dir: Path, log=print) -> dict:
         )
 
     # ---- asset-only directory redirects (best-effort direct access) -----
-    dir_redirects = _asset_dir_redirects(cfg, dests, ok, r2_manifest) if r2_on else []
+    kept_url_paths = {
+        urlsplit(v["url"]).path for k, v in ok.items() if k in dests
+    }
+    dir_redirects = (
+        _asset_dir_redirects(cfg, kept_url_paths, ok, log) if r2_on else []
+    )
 
     _write_functions(cfg, out_dir, route_map, asset_map, log)
     _write_redirects(cfg, pub, auto_redirects, dir_redirects)
@@ -193,41 +198,79 @@ def build(cfg: SiteConfig, work_dir: Path, out_dir: Path, log=print) -> dict:
     }
 
 
-def _asset_dir_redirects(cfg, dests, ok, r2_manifest) -> list[tuple[str, str]]:
-    """Wildcard `_redirects` rules for directories that contain ONLY offloaded
-    path-assets (no kept HTML), so a direct hit on the old asset URL still works."""
-    kept_dirs = {("/" + r).rsplit("/", 1)[0] + "/" for r in dests.values()}
-    asset_dirs: set[str] = set()
-    for v in ok.values():
-        key = v.get("r2_key")
-        if not key or "/_getfile/" in key:      # query assets handled by the Function
-            continue
-        asset_dirs.add("/" + key.rsplit("/", 1)[0] + "/")
-    # keep only dirs with no kept file anywhere under them
-    only = sorted(
-        d for d in asset_dirs
-        if not any(kd.startswith(d) for kd in kept_dirs)
-    )
-    minimal: list[str] = []
-    for d in only:
-        if not any(d.startswith(m) for m in minimal):
-            minimal.append(d)
+_MAX_DIR_RULES = 60
+
+
+def _asset_dir_redirects(cfg, kept_url_paths: set[str], ok, log) -> list[tuple[str, str]]:
+    """A FEW `_redirects` rules so a direct hit on an old (path-based) asset URL
+    still resolves. Only for prefixes that contain offloaded assets and NO kept
+    content (files or ?query routes). Cloudflare honours ~100 dynamic rules, so
+    we collapse hard and cap. Correctness for embedded refs does not depend on
+    these - HTML rewriting already points them at R2."""
     base = cfg.r2.public_base.rstrip("/")
-    return [(f"{d}*", f"{base}{d}:splat") for d in minimal]
+    asset_paths = sorted(
+        "/" + v["r2_key"] for v in ok.values()
+        if v.get("r2_key") and "/_getfile/" not in v["r2_key"]
+    )
+    if not asset_paths:
+        return []
+
+    def kept_under(prefix: str) -> bool:
+        return any(k.startswith(prefix) for k in kept_url_paths)
+
+    wild: list[str] = []
+    exact: list[str] = []
+    for p in asset_paths:
+        if any(p.startswith(w) for w in wild):
+            continue
+        segs = p.strip("/").split("/")
+        if len(segs) == 1:                      # root-level file: exact rule only
+            if not kept_under(p):
+                exact.append(p)
+            continue
+        chosen = None
+        for depth in range(1, len(segs)):
+            cand = "/" + "/".join(segs[:depth]) + "/"
+            if not kept_under(cand):
+                chosen = cand
+                break
+        if chosen is None:
+            continue                            # every ancestor has kept content -> skip
+        wild = [w for w in wild if not w.startswith(chosen)]
+        if not any(chosen.startswith(w) for w in wild):
+            wild.append(chosen)
+
+    rules = [(f"{d}*", f"{base}{d}:splat") for d in sorted(wild)]
+    rules += [(p, f"{base}{p}") for p in sorted(exact)]
+    if len(rules) > _MAX_DIR_RULES:
+        log(f"  ! {len(rules)} asset-dir rules -> capping at {_MAX_DIR_RULES}; "
+            f"direct hits on the rest 404 (embedded refs still work via rewriting)")
+        rules = rules[:_MAX_DIR_RULES]
+    return rules
 
 
 def _write_functions(cfg, out_dir: Path, route_map: dict, asset_map: dict, log) -> None:
     if not route_map and not asset_map:
         return
+    pub = out_dir / "public"
     fns = out_dir / "functions"
     fns.mkdir(parents=True, exist_ok=True)
     # only ?query asset keys need the Function; path assets use _redirects / rewrites
     q_asset_map = {k: u for k, u in asset_map.items() if "?" in k}
+
+    # lookup tables ship as static JSON and are lazy-loaded by the Function
+    maps = pub / "_maps"
+    maps.mkdir(parents=True, exist_ok=True)
+    (maps / "routes.json").write_text(
+        json.dumps(route_map, sort_keys=True), encoding="utf-8"
+    )
+    (maps / "assets.json").write_text(
+        json.dumps(q_asset_map, sort_keys=True), encoding="utf-8"
+    )
+
     tpl = (_TPL / "functions_router.js").read_text(encoding="utf-8")
     js = (
-        tpl.replace("__ROUTE_MAP__", json.dumps(route_map, indent=2, sort_keys=True))
-        .replace("__ASSET_MAP__", json.dumps(q_asset_map, indent=2, sort_keys=True))
-        .replace("__GETFILE_MODE__", json.dumps(cfg.r2.getfile_mode))
+        tpl.replace("__GETFILE_MODE__", json.dumps(cfg.r2.getfile_mode))
         .replace("__DROP__", json.dumps(sorted({d.lower() for d in cfg.crawl.drop_query_params})))
     )
     (fns / "[[path]].js").write_text(js, encoding="utf-8", newline="\n")
@@ -235,11 +278,14 @@ def _write_functions(cfg, out_dir: Path, route_map: dict, asset_map: dict, log) 
     include = sorted(
         {key.split("?", 1)[0] or "/" for key in list(route_map) + list(q_asset_map)}
     )
-    (out_dir / "public" / "_routes.json").write_text(
-        json.dumps({"version": 1, "include": include, "exclude": []}, indent=2),
+    (pub / "_routes.json").write_text(
+        json.dumps({"version": 1, "include": include, "exclude": ["/_maps/*"]}, indent=2),
         encoding="utf-8",
     )
-    log(f"  functions router: include={include}  (+{len(q_asset_map)} R2 query assets)")
+    log(
+        f"  functions router: {len(include)} include paths | "
+        f"routes.json {len(route_map)} entries | assets.json {len(q_asset_map)} entries"
+    )
 
 
 def _write_redirects(cfg, pub: Path, auto, dir_rules) -> None:

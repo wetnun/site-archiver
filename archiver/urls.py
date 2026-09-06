@@ -49,10 +49,14 @@ def _norm_path(path: str) -> str:
 
 
 def _filtered_sorted_q(query: str, drop) -> list[tuple[str, str]]:
+    # NOTE: this filter (drop list + junk-key guard) MUST match canonKey() in
+    # templates/functions_router.js.
     dl = {d.lower() for d in drop}
     pairs = [
         (k, v) for k, v in parse_qsl(query, keep_blank_values=True)
         if k.lower() not in dl
+        and len(k) <= 40
+        and not any(c.isspace() for c in k)  # whitespace in a param name = broken markup
     ]
     pairs.sort()
     return pairs
@@ -124,7 +128,9 @@ def disposition_filename(disposition: str) -> str:
     if not disposition:
         return ""
     m = re.search(r"filename\*?=(?:UTF-8'')?\"?([^\";]+)\"?", disposition, re.I)
-    return unquote(m.group(1)).strip() if m else ""
+    if not m:
+        return ""
+    return unquote(m.group(1).replace("+", " ")).strip().replace("\\", "_").replace("/", "_")
 
 
 def ext_for(content_type: str, disposition: str = "", url: str = "") -> str:

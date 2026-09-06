@@ -8,6 +8,7 @@ Function resolves them and old inbound links keep working.
 """
 from __future__ import annotations
 
+import html
 import re
 
 from . import urls
@@ -15,7 +16,7 @@ from .config import SiteConfig
 
 _ATTR = re.compile(
     r'(?P<pre>\b(?:href|src|poster|data|action)\s*=\s*)'
-    r'(?P<q>["\'])(?P<url>[^"\'>\s]*)(?P=q)',
+    r'(?P<q>["\'])(?P<url>[^"\'>\r\n]*?)(?P=q)',  # non-greedy: tolerate spaces in broken URLs
     re.I,
 )
 _SRCSET = re.compile(
@@ -41,6 +42,8 @@ def _make_mapper(
     asset_map = asset_map or {}
 
     def m(raw: str) -> str:
+        """Take a URL (already HTML-unescaped); return the rewritten URL, or the
+        input unchanged when nothing should change."""
         r = urls.clean_raw(raw)
         if not r or r.startswith("#") or r.lower().startswith(urls.SKIP_PREFIXES):
             return raw
@@ -57,10 +60,19 @@ def _make_mapper(
     return m
 
 
+def _apply(raw: str, m) -> str | None:
+    """Unescape, map, and re-escape `&`. Returns None if unchanged."""
+    unesc = html.unescape(raw)
+    new = m(unesc)
+    if new == unesc:
+        return None
+    return new.replace("&", "&amp;")
+
+
 def _sub_attr(text: str, m) -> str:
     def repl(mt):
-        new = m(mt.group("url"))
-        if new == mt.group("url"):
+        new = _apply(mt.group("url"), m)
+        if new is None:
             return mt.group(0)
         return f'{mt.group("pre")}{mt.group("q")}{new}{mt.group("q")}'
 
@@ -75,7 +87,7 @@ def _sub_srcset(text: str, m) -> str:
             if not c:
                 continue
             bits = c.split(None, 1)
-            bits[0] = m(bits[0])
+            bits[0] = _apply(bits[0], m) or bits[0]
             parts.append(" ".join(bits))
         return f'{mt.group("pre")}{mt.group("q")}{", ".join(parts)}{mt.group("q")}'
 
@@ -84,6 +96,7 @@ def _sub_srcset(text: str, m) -> str:
 
 def _sub_css(text: str, m) -> str:
     def repl(mt):
+        # CSS url() values are not HTML-escaped; map directly
         new = m(mt.group("url"))
         if new == mt.group("url"):
             return mt.group(0)
