@@ -30,9 +30,15 @@ _DISABLE_HINT = re.compile(
 )
 
 
-def _make_mapper(page_url: str, route_keys: set[str], cfg: SiteConfig):
+def _make_mapper(
+    page_url: str,
+    route_keys: set[str],
+    cfg: SiteConfig,
+    asset_map: dict[str, str] | None = None,
+):
     drop = cfg.crawl.drop_query_params
     origin_host = cfg.origin_host
+    asset_map = asset_map or {}
 
     def m(raw: str) -> str:
         r = urls.clean_raw(raw)
@@ -42,6 +48,8 @@ def _make_mapper(page_url: str, route_keys: set[str], cfg: SiteConfig):
         if not urls.is_internal(absu, origin_host):
             return raw  # external: leave exactly as authored
         key = urls.route_key_path(absu, drop)
+        if key in asset_map:
+            return asset_map[key]  # binary offloaded to R2 -> absolute R2 URL
         if key in route_keys:
             return key  # query route; the Pages Function serves it
         return urls.clean_link(absu, drop)
@@ -99,8 +107,14 @@ def _neutralize_forms(text: str) -> str:
     return _FORM.sub(repl, text)
 
 
-def rewrite_html(text: str, page_url: str, route_keys: set[str], cfg: SiteConfig) -> str:
-    m = _make_mapper(page_url, route_keys, cfg)
+def rewrite_html(
+    text: str,
+    page_url: str,
+    route_keys: set[str],
+    cfg: SiteConfig,
+    asset_map: dict[str, str] | None = None,
+) -> str:
+    m = _make_mapper(page_url, route_keys, cfg, asset_map)
     text = _sub_attr(text, m)
     text = _sub_srcset(text, m)
     text = _sub_css(text, m)
@@ -109,5 +123,11 @@ def rewrite_html(text: str, page_url: str, route_keys: set[str], cfg: SiteConfig
     return text
 
 
-def rewrite_css(text: str, css_url: str, route_keys: set[str], cfg: SiteConfig) -> str:
-    return _sub_css(text, _make_mapper(css_url, route_keys, cfg))
+def rewrite_css(
+    text: str,
+    css_url: str,
+    route_keys: set[str],
+    cfg: SiteConfig,
+    asset_map: dict[str, str] | None = None,
+) -> str:
+    return _sub_css(text, _make_mapper(css_url, route_keys, cfg, asset_map))

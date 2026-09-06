@@ -6,7 +6,7 @@ from pathlib import Path
 import click
 
 from . import crawl as _crawl
-from . import emit_repo, publish as _publish, verify as _verify
+from . import emit_repo, publish as _publish, r2 as _r2, verify as _verify
 from .config import SiteConfig
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -94,6 +94,17 @@ def verify(domain: str) -> None:
         raise click.ClickException(f"no build yet - run `archiver build {domain}`")
     ok = _verify.verify(cfg, w, d, log=click.echo)
     raise SystemExit(0 if ok else 1)
+
+
+@main.command("upload-assets")
+@click.argument("domain")
+@click.option("--dry-run", is_flag=True, help="list what would be uploaded, do nothing")
+@click.option("--overwrite", is_flag=True, help="re-upload even if the key already exists")
+def upload_assets(domain: str, dry_run, overwrite) -> None:
+    """Push dist/<domain>/_assets/ to the site's R2 bucket (S3 API; needs R2_* env vars)."""
+    cfg = _load(domain)
+    _, d = _dirs(domain)
+    _r2.upload(cfg, d, dry_run=dry_run, overwrite=overwrite, log=click.echo)
 
 
 @main.command()

@@ -40,6 +40,26 @@ class Redirect:
 
 
 @dataclasses.dataclass
+class R2Cfg:
+    """Offload binary assets (images, downloads, ...) to a Cloudflare R2 bucket
+    instead of committing them to the git repo. Inactive while public_base is
+    empty - then everything stays in public/ as before."""
+    bucket: str = ""
+    public_base: str = ""          # e.g. https://pub-xxxx.r2.dev or https://assets.example.com
+    getfile_mode: str = "redirect"  # redirect (302 to R2) | proxy (Function streams it)
+    # content-types that STAY in the repo; everything else is offloaded to R2:
+    keep_content_types: list[str] = dataclasses.field(default_factory=lambda: [
+        "text/html", "application/xhtml+xml", "text/css", "text/javascript",
+        "application/javascript", "text/xml", "application/xml",
+        "application/json", "image/svg+xml",
+    ])
+
+    @property
+    def active(self) -> bool:
+        return bool(self.public_base)
+
+
+@dataclasses.dataclass
 class SiteConfig:
     domain: str
     origin: str
@@ -49,6 +69,7 @@ class SiteConfig:
     url_enumeration: list[str] = dataclasses.field(default_factory=list)
     crawl: CrawlCfg = dataclasses.field(default_factory=CrawlCfg)
     rewrite: RewriteCfg = dataclasses.field(default_factory=RewriteCfg)
+    r2: R2Cfg = dataclasses.field(default_factory=R2Cfg)
     lfs_patterns: list[str] = dataclasses.field(default_factory=lambda: [
         "*.zip", "*.7z", "*.rar", "*.gz", "*.bz2", "*.exe", "*.msi", "*.bin",
         "*.iso", "*.dll",
@@ -77,14 +98,15 @@ class SiteConfig:
 
         crawl = merge(CrawlCfg, "crawl")
         rw = merge(RewriteCfg, "rewrite")
+        r2 = merge(R2Cfg, "r2")
         reds = [
             Redirect(from_=r.get("from"), to=r.get("to"), code=int(r.get("code", 301)))
             for r in (raw.get("redirects") or [])
         ]
-        handled = {"crawl", "rewrite", "redirects"}
+        handled = {"crawl", "rewrite", "r2", "redirects"}
         rest = {k: v for k, v in raw.items() if k not in handled}
         allowed = {f.name for f in dataclasses.fields(cls)}
         unknown = set(rest) - allowed
         if unknown:
             raise ValueError(f"{path}: unknown keys: {sorted(unknown)}")
-        return cls(crawl=crawl, rewrite=rw, redirects=reds, **rest)
+        return cls(crawl=crawl, rewrite=rw, r2=r2, redirects=reds, **rest)

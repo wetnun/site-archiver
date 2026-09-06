@@ -9,13 +9,21 @@ from pathlib import Path
 from . import urls
 from .config import SiteConfig
 
+_HTML_EXT = (".html", ".htm", ".php", ".phtml")
+
 
 def verify(cfg: SiteConfig, work_dir: Path, out_dir: Path, log=print) -> bool:
     work_dir, out_dir = Path(work_dir), Path(out_dir)
-    manifest = json.loads((work_dir / "manifest.json").read_text(encoding="utf-8"))
+    # prefer the build's annotated manifest (has dest / r2_key); fall back to crawl's
+    built = out_dir / "archive" / "manifest.json"
+    manifest = json.loads(
+        (built if built.exists() else work_dir / "manifest.json").read_text(encoding="utf-8")
+    )
     pub = out_dir / "public"
-    rmap_path = out_dir / "archive" / "route-map.json"
-    rmap = json.loads(rmap_path.read_text(encoding="utf-8")) if rmap_path.exists() else {}
+    assets_dir = out_dir / "_assets"
+    arch = out_dir / "archive"
+    rmap = _load(arch / "route-map.json")
+    r2man = _load(arch / "r2-manifest.json")
     drop = cfg.crawl.drop_query_params
 
     ok = {k: v for k, v in manifest.items() if v.get("status") == 200 and "sha256" in v}
@@ -25,9 +33,16 @@ def verify(cfg: SiteConfig, work_dir: Path, out_dir: Path, log=print) -> bool:
     )
 
     missing: list[str] = []
-    pages = assets = routes = 0
+    pages = kept_assets = routes = r2_assets = 0
     for v in ok.values():
         u = v["url"]
+        if v.get("r2_key"):
+            key = v["r2_key"]
+            if key not in r2man or not (assets_dir / key).is_file():
+                missing.append(f"{u}  ->  R2 {key} (not staged)")
+            else:
+                r2_assets += 1
+            continue
         if urls.has_query(u, drop):
             key = urls.route_key_path(u, drop)
             tgt = rmap.get(key)
@@ -40,14 +55,16 @@ def verify(cfg: SiteConfig, work_dir: Path, out_dir: Path, log=print) -> bool:
             p = pub / rel
             if not p.is_file() or p.stat().st_size == 0:
                 missing.append(f"{u}  ->  {rel}")
-            elif rel.lower().endswith((".html", ".htm", ".php", ".phtml")):
+            elif rel.lower().endswith(_HTML_EXT):
                 pages += 1
             else:
-                assets += 1
+                kept_assets += 1
 
     mixed: list[str] = []
-    pat = re.compile(r'(?:href|src|action)\s*=\s*["\']http://(?:www\.)?'
-                     + re.escape(cfg.origin_host), re.I)
+    pat = re.compile(
+        r'(?:href|src|action)\s*=\s*["\']http://(?:www\.)?' + re.escape(cfg.origin_host),
+        re.I,
+    )
     for f in pub.rglob("*"):
         if f.suffix.lower() not in (".html", ".htm", ".php", ".css"):
             continue
@@ -59,6 +76,7 @@ def verify(cfg: SiteConfig, work_dir: Path, out_dir: Path, log=print) -> bool:
             mixed.append(str(f.relative_to(pub)))
 
     fns_router = (out_dir / "functions" / "[[path]].js").is_file()
+    r2_bytes = sum(m.get("bytes", 0) for m in r2man.values())
 
     report = [
         f"# verify: {cfg.domain}",
@@ -66,7 +84,9 @@ def verify(cfg: SiteConfig, work_dir: Path, out_dir: Path, log=print) -> bool:
         f"- generated: {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC')}",
         f"- manifest records: {len(manifest)}  (200: {len(ok)}, errors: {len(errors)})",
         f"- non-200 statuses seen: {non200 or 'none'}",
-        f"- emitted pages: {pages}  assets: {assets}  query-routes resolved: {routes}",
+        f"- emitted pages: {pages}  kept assets: {kept_assets}  "
+        f"query snapshots resolved: {routes}",
+        f"- R2 assets staged: {r2_assets}/{len(r2man)}  ({r2_bytes/1e6:.1f} MB)",
         f"- functions router present: {fns_router}  (route-map entries: {len(rmap)})",
         f"- MISSING in build: {len(missing)}",
         f"- mixed-content (http://{cfg.origin_host}) in output: {len(mixed)}",
@@ -80,12 +100,14 @@ def verify(cfg: SiteConfig, work_dir: Path, out_dir: Path, log=print) -> bool:
         report += ["## crawl errors", "",
                    *[f"- {e.get('requested')}: {e.get('error')}" for e in errors[:200]], ""]
 
-    (out_dir / "archive").mkdir(parents=True, exist_ok=True)
-    (out_dir / "archive" / "verify-report.md").write_text(
-        "\n".join(report), encoding="utf-8"
-    )
+    arch.mkdir(parents=True, exist_ok=True)
+    (arch / "verify-report.md").write_text("\n".join(report), encoding="utf-8")
 
     clean = not missing and not mixed
-    log("\n".join(report[:9]))
-    log(f"verify {'PASS' if clean else 'ISSUES'} -> {out_dir/'archive'/'verify-report.md'}")
+    log("\n".join(report[1:11]))
+    log(f"verify {'PASS' if clean else 'ISSUES'} -> {arch / 'verify-report.md'}")
     return clean
+
+
+def _load(p: Path) -> dict:
+    return json.loads(p.read_text(encoding="utf-8")) if p.exists() else {}

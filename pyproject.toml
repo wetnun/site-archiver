@@ -11,6 +11,9 @@ dependencies = [
     "click>=8.1",
 ]
 
+[project.optional-dependencies]
+r2 = ["boto3>=1.34"]
+
 [project.scripts]
 archiver = "archiver.cli:main"
 

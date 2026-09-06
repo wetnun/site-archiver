@@ -109,6 +109,15 @@ rewrite:
   keep_external_http: true
   neutralize_forms: true
 
+# Binary assets (images, ZIP/exe downloads, docs) are offloaded to Cloudflare R2
+# instead of bloating the git repo. Create the bucket and point this custom
+# domain at it during Cloudflare setup; if you use the r2.dev URL instead, put
+# that here and re-run `archiver build`.
+r2:
+  bucket: fabletlcmod-assets
+  public_base: https://assets.fabletlcmod.com
+  getfile_mode: redirect        # 302 to R2 for ?t=getfile downloads; "proxy" to keep the URL bar
+
 lfs_patterns:
   - "*.zip"
   - "*.7z"

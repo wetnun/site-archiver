@@ -1,10 +1,26 @@
-"""Assemble dist/<domain>/ from a completed crawl."""
+"""Assemble dist/<domain>/ from a completed crawl.
+
+Outputs:
+  dist/<domain>/public/      static site (HTML/CSS/JS/text + query snapshots)
+  dist/<domain>/functions/   Pages Function router for legacy ?query URLs
+  dist/<domain>/_assets/     binary assets staged for R2 upload (git-ignored)
+  dist/<domain>/archive/     manifest, route-map, r2-manifest, verify report
+
+When cfg.r2 is active, binary responses (images, downloads, ...) are NOT written
+into public/; they go to _assets/<key>, references to them are rewritten to the
+R2 public URL, and query-string binaries (e.g. ?t=getfile&id=N) are served by the
+Function as a 302 to R2 (or a proxy fetch). When r2 is inactive, everything is
+written into public/ as before and tracked with Git LFS.
+"""
 from __future__ import annotations
 
+import hashlib
 import json
+import re
 import shutil
 from datetime import datetime, timezone
 from pathlib import Path
+from urllib.parse import parse_qsl, urlsplit
 
 from . import urls
 from .config import SiteConfig
@@ -12,12 +28,11 @@ from .rewrite import rewrite_css, rewrite_html
 from .store import RawStore
 
 _TPL = Path(__file__).resolve().parent.parent / "templates"
+_HTML_EXT = (".html", ".htm", ".php", ".phtml")
 
 
-def _is_htmlish(content_type: str, rel: str, data: bytes) -> bool:
+def _is_htmlish(content_type: str, data: bytes) -> bool:
     if content_type in ("text/html", "application/xhtml+xml"):
-        return True
-    if rel.lower().endswith((".html", ".htm", ".php", ".phtml")):
         return True
     if not content_type and b"<html" in data[:4000].lower():
         return True
@@ -31,39 +46,82 @@ def _decode(data: bytes) -> tuple[str, str]:
         return data.decode("cp1252", errors="replace"), "cp1252"
 
 
+def _r2_key(url: str, rec: dict, drop) -> str:
+    p = urlsplit(url)
+    ct = rec.get("content_type", "")
+    disp = rec.get("content_disposition", "")
+    if urls.has_query(url, drop):
+        qs = dict(parse_qsl(p.query))
+        ident = qs.get("id") or hashlib.sha1(
+            urls.route_key_path(url, drop).encode("utf-8")
+        ).hexdigest()[:10]
+        base = p.path.strip("/").rsplit("/", 1)[0] or "root"
+        fn = urls.disposition_filename(disp)
+        if fn:
+            safe = re.sub(r"[^A-Za-z0-9._-]+", "_", fn).strip("_")
+            return f"{base}/_getfile/{ident}-{safe}"
+        return f"{base}/_getfile/{ident}.{urls.ext_for(ct, disp, url)}"
+    key = p.path.lstrip("/")
+    name = key.rsplit("/", 1)[-1]
+    if "." not in name:
+        key += "." + urls.ext_for(ct, disp, url)
+    return key
+
+
 def build(cfg: SiteConfig, work_dir: Path, out_dir: Path, log=print) -> dict:
     work_dir, out_dir = Path(work_dir), Path(out_dir)
     manifest = json.loads((work_dir / "manifest.json").read_text(encoding="utf-8"))
     store = RawStore(work_dir / "raw")
+    drop = cfg.crawl.drop_query_params
+    r2_on = cfg.r2.active
+    keep_ct = set(cfg.r2.keep_content_types)
 
     pub = out_dir / "public"
-    if pub.exists():
-        shutil.rmtree(pub)
+    assets_dir = out_dir / "_assets"
+    for d in (pub, out_dir / "functions", assets_dir):
+        if d.exists():
+            shutil.rmtree(d)
     pub.mkdir(parents=True)
     (out_dir / "archive").mkdir(parents=True, exist_ok=True)
-    fns = out_dir / "functions"
-    if fns.exists():
-        shutil.rmtree(fns)
 
-    drop = cfg.crawl.drop_query_params
     ok = {
         k: v for k, v in manifest.items()
         if v.get("status") == 200 and "sha256" in v
     }
 
-    route_map: dict[str, str] = {}
-    dests: dict[str, str] = {}
+    # ---- classify every 200 response -------------------------------------
+    route_map: dict[str, str] = {}        # ?query HTML snapshot -> /_q/x.html
+    asset_map: dict[str, str] = {}        # internal route-key   -> absolute R2 URL
+    r2_manifest: dict[str, dict] = {}     # r2 key -> {sha256, content_type, bytes, src}
+    dests: dict[str, str] = {}            # manifest key -> public/ rel path
     for k, v in ok.items():
         u = v["url"]
+        ct = v.get("content_type", "")
+        offload = r2_on and ct not in keep_ct and not (
+            ct == "" and _is_htmlish(ct, store.get(v["sha256"])[:4000])
+        )
+        if offload:
+            key = _r2_key(u, v, drop)
+            asset_map[urls.route_key_path(u, drop)] = (
+                cfg.r2.public_base.rstrip("/") + "/" + key
+            )
+            r2_manifest[key] = {
+                "sha256": v["sha256"],
+                "content_type": ct or "application/octet-stream",
+                "bytes": v.get("bytes", 0),
+                "src": u,
+            }
+            v["r2_key"] = key
+            continue
         if urls.has_query(u, drop):
-            slug = urls.q_slug(u, drop)
+            slug = urls.q_slug(u, drop, ct, v.get("content_disposition", ""))
             route_map[urls.route_key_path(u, drop)] = "/" + slug
             dests[k] = slug
         else:
             dests[k] = urls.dest_path(u, drop)
     route_keys = set(route_map)
 
-    # content-path redirects observed during the crawl (beyond trailing slash)
+    # ---- content-path redirects seen during the crawl -------------------
     auto_redirects: list[tuple[str, str, int]] = []
     for v in manifest.values():
         if not v.get("redirected") or v.get("status") != 200:
@@ -73,23 +131,27 @@ def build(cfg: SiteConfig, work_dir: Path, out_dir: Path, log=print) -> dict:
         if src.rstrip("/") != dst.rstrip("/") and "?" not in src:
             auto_redirects.append((src, dst, 301))
 
+    # ---- write kept files ---------------------------------------------------
     written = 0
     for k, v in ok.items():
+        if k not in dests:
+            continue
         rel = dests[k]
         dest = pub / rel
         dest.parent.mkdir(parents=True, exist_ok=True)
         data = store.get(v["sha256"])
         ct = v.get("content_type", "")
-        low = rel.lower()
-        if _is_htmlish(ct, rel, data):
-            text, enc = _decode(data)
-            text = rewrite_html(text, v["url"], route_keys, cfg)
-            dest.write_text(text, encoding="utf-8", newline="")
-            v["emitted_encoding"] = enc
-        elif low.endswith(".css"):
+        if _is_htmlish(ct, data) or rel.lower().endswith(_HTML_EXT):
             text, enc = _decode(data)
             dest.write_text(
-                rewrite_css(text, v["url"], route_keys, cfg),
+                rewrite_html(text, v["url"], route_keys, cfg, asset_map),
+                encoding="utf-8", newline="",
+            )
+            v["emitted_encoding"] = enc
+        elif rel.lower().endswith(".css"):
+            text, _ = _decode(data)
+            dest.write_text(
+                rewrite_css(text, v["url"], route_keys, cfg, asset_map),
                 encoding="utf-8", newline="",
             )
         else:
@@ -97,43 +159,99 @@ def build(cfg: SiteConfig, work_dir: Path, out_dir: Path, log=print) -> dict:
         v["dest"] = rel
         written += 1
 
-    _write_functions(cfg, out_dir, route_map, log)
-    _write_redirects(cfg, pub, auto_redirects)
+    # ---- stage R2 assets --------------------------------------------------
+    staged_bytes = 0
+    for key, meta in r2_manifest.items():
+        p = assets_dir / key
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_bytes(store.get(meta["sha256"]))
+        staged_bytes += meta["bytes"]
+    if r2_manifest:
+        (out_dir / "archive" / "r2-manifest.json").write_text(
+            json.dumps(r2_manifest, indent=1, sort_keys=True), encoding="utf-8"
+        )
+
+    # ---- asset-only directory redirects (best-effort direct access) -----
+    dir_redirects = _asset_dir_redirects(cfg, dests, ok, r2_manifest) if r2_on else []
+
+    _write_functions(cfg, out_dir, route_map, asset_map, log)
+    _write_redirects(cfg, pub, auto_redirects, dir_redirects)
     _write_headers(cfg, pub)
-    _write_meta(cfg, out_dir, work_dir, route_map, manifest, ok)
+    _write_meta(cfg, out_dir, work_dir, route_map, asset_map, r2_manifest,
+                manifest, ok, staged_bytes)
 
     log(
-        f"build: {written} files -> {pub} | {len(route_map)} query routes | "
-        f"{len(auto_redirects)} auto-redirects"
+        f"build: {written} files -> public/ | {len(route_map)} query snapshots | "
+        f"{len(r2_manifest)} R2 assets ({staged_bytes/1e6:.1f} MB) | "
+        f"{len(auto_redirects)} auto-redirects | {len(dir_redirects)} asset-dir rules"
     )
-    return {"written": written, "routes": len(route_map), "redirects": auto_redirects}
+    return {
+        "written": written,
+        "routes": len(route_map),
+        "r2_assets": len(r2_manifest),
+        "r2_bytes": staged_bytes,
+    }
 
 
-def _write_functions(cfg, out_dir: Path, route_map: dict, log) -> None:
-    if not route_map:
+def _asset_dir_redirects(cfg, dests, ok, r2_manifest) -> list[tuple[str, str]]:
+    """Wildcard `_redirects` rules for directories that contain ONLY offloaded
+    path-assets (no kept HTML), so a direct hit on the old asset URL still works."""
+    kept_dirs = {("/" + r).rsplit("/", 1)[0] + "/" for r in dests.values()}
+    asset_dirs: set[str] = set()
+    for v in ok.values():
+        key = v.get("r2_key")
+        if not key or "/_getfile/" in key:      # query assets handled by the Function
+            continue
+        asset_dirs.add("/" + key.rsplit("/", 1)[0] + "/")
+    # keep only dirs with no kept file anywhere under them
+    only = sorted(
+        d for d in asset_dirs
+        if not any(kd.startswith(d) for kd in kept_dirs)
+    )
+    minimal: list[str] = []
+    for d in only:
+        if not any(d.startswith(m) for m in minimal):
+            minimal.append(d)
+    base = cfg.r2.public_base.rstrip("/")
+    return [(f"{d}*", f"{base}{d}:splat") for d in minimal]
+
+
+def _write_functions(cfg, out_dir: Path, route_map: dict, asset_map: dict, log) -> None:
+    if not route_map and not asset_map:
         return
     fns = out_dir / "functions"
     fns.mkdir(parents=True, exist_ok=True)
+    # only ?query asset keys need the Function; path assets use _redirects / rewrites
+    q_asset_map = {k: u for k, u in asset_map.items() if "?" in k}
     tpl = (_TPL / "functions_router.js").read_text(encoding="utf-8")
-    js = tpl.replace(
-        "__ROUTE_MAP__", json.dumps(route_map, indent=2, sort_keys=True)
-    ).replace(
-        "__DROP__", json.dumps(sorted({d.lower() for d in cfg.crawl.drop_query_params}))
+    js = (
+        tpl.replace("__ROUTE_MAP__", json.dumps(route_map, indent=2, sort_keys=True))
+        .replace("__ASSET_MAP__", json.dumps(q_asset_map, indent=2, sort_keys=True))
+        .replace("__GETFILE_MODE__", json.dumps(cfg.r2.getfile_mode))
+        .replace("__DROP__", json.dumps(sorted({d.lower() for d in cfg.crawl.drop_query_params})))
     )
     (fns / "[[path]].js").write_text(js, encoding="utf-8", newline="\n")
 
-    include = sorted({key.split("?", 1)[0] or "/" for key in route_map})
-    routes = {"version": 1, "include": include, "exclude": []}
-    (out_dir / "public" / "_routes.json").write_text(
-        json.dumps(routes, indent=2), encoding="utf-8"
+    include = sorted(
+        {key.split("?", 1)[0] or "/" for key in list(route_map) + list(q_asset_map)}
     )
-    log(f"  functions router: include={include}")
+    (out_dir / "public" / "_routes.json").write_text(
+        json.dumps({"version": 1, "include": include, "exclude": []}, indent=2),
+        encoding="utf-8",
+    )
+    log(f"  functions router: include={include}  (+{len(q_asset_map)} R2 query assets)")
 
 
-def _write_redirects(cfg, pub: Path, auto: list[tuple[str, str, int]]) -> None:
-    lines = ["# generated by site-archiver", "# configured redirects"]
-    for rd in cfg.redirects:
-        lines.append(f"{rd.from_}  {rd.to}  {rd.code}")
+def _write_redirects(cfg, pub: Path, auto, dir_rules) -> None:
+    lines = ["# generated by site-archiver"]
+    if cfg.redirects:
+        lines.append("# configured")
+        for rd in cfg.redirects:
+            lines.append(f"{rd.from_}  {rd.to}  {rd.code}")
+    if dir_rules:
+        lines.append("# asset directories offloaded to R2")
+        for src, dst in dir_rules:
+            lines.append(f"{src}  {dst}  302")
     if auto:
         lines.append("# content-path redirects observed during crawl")
         seen = set()
@@ -146,47 +264,57 @@ def _write_redirects(cfg, pub: Path, auto: list[tuple[str, str, int]]) -> None:
 
 
 def _write_headers(cfg, pub: Path) -> None:
-    txt = (_TPL / "headers").read_text(encoding="utf-8")
-    (pub / "_headers").write_text(txt, encoding="utf-8")
-
-
-def _write_meta(cfg, out_dir: Path, work_dir: Path, route_map, manifest, ok) -> None:
-    arch = out_dir / "archive"
-    arch.mkdir(parents=True, exist_ok=True)
-    (arch / "manifest.json").write_text(
-        json.dumps(manifest, indent=1), encoding="utf-8"
+    (pub / "_headers").write_text(
+        (_TPL / "headers").read_text(encoding="utf-8"), encoding="utf-8"
     )
+
+
+def _write_meta(cfg, out_dir, work_dir, route_map, asset_map, r2_manifest,
+                manifest, ok, staged_bytes) -> None:
+    arch = out_dir / "archive"
+    (arch / "manifest.json").write_text(json.dumps(manifest, indent=1), encoding="utf-8")
     (arch / "route-map.json").write_text(
         json.dumps(route_map, indent=2, sort_keys=True), encoding="utf-8"
     )
 
-    (out_dir / ".gitattributes").write_text(
-        "\n".join(f"{p} filter=lfs diff=lfs merge=lfs -text" for p in cfg.lfs_patterns)
-        + "\n",
-        encoding="utf-8",
-    )
+    if cfg.r2.active:
+        # binaries live in R2; nothing in the repo needs LFS
+        for stale in (out_dir / ".gitattributes",):
+            if stale.exists():
+                stale.unlink()
+        gitignore = "node_modules/\n.wrangler/\n/_assets/\n.DS_Store\nThumbs.db\n"
+    else:
+        (out_dir / ".gitattributes").write_text(
+            "\n".join(f"{p} filter=lfs diff=lfs merge=lfs -text" for p in cfg.lfs_patterns)
+            + "\n",
+            encoding="utf-8",
+        )
+        gitignore = "node_modules/\n.wrangler/\n.DS_Store\nThumbs.db\n"
+    (out_dir / ".gitignore").write_text(gitignore, encoding="utf-8")
     (out_dir / "wrangler.toml").write_text(
-        f'name = "{cfg.repo}"\npages_build_output_dir = "public"\n',
-        encoding="utf-8",
-    )
-    (out_dir / ".gitignore").write_text(
-        "node_modules/\n.wrangler/\n.DS_Store\nThumbs.db\n", encoding="utf-8"
+        f'name = "{cfg.repo}"\npages_build_output_dir = "public"\n', encoding="utf-8"
     )
 
-    pages = sum(1 for v in ok.values() if str(v.get("dest", "")).endswith(
-        (".html", ".htm", ".php", ".phtml")))
-    assets = len(ok) - pages
+    pages = sum(1 for v in ok.values()
+                if str(v.get("dest", "")).lower().endswith(_HTML_EXT))
+    kept_assets = sum(1 for v in ok.values() if v.get("dest") and
+                      not str(v["dest"]).lower().endswith(_HTML_EXT))
     readme = (_TPL / "site_README.md").read_text(encoding="utf-8")
-    for token, val in {
+    repl = {
         "__DOMAIN__": cfg.domain,
         "__ORIGIN__": cfg.origin,
         "__REPO__": cfg.repo,
         "__ORG__": cfg.github_org,
         "__GENERATED__": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
         "__PAGES__": str(pages),
-        "__ASSETS__": str(assets),
+        "__ASSETS__": str(kept_assets),
         "__ROUTES__": str(len(route_map)),
         "__TOTAL__": str(len(manifest)),
-    }.items():
-        readme = readme.replace(token, val)
+        "__R2_ASSETS__": str(len(r2_manifest)),
+        "__R2_MB__": f"{staged_bytes/1e6:.0f}",
+        "__R2_BUCKET__": cfg.r2.bucket or "(unset)",
+        "__R2_BASE__": cfg.r2.public_base or "(unset)",
+    }
+    for tok, val in repl.items():
+        readme = readme.replace(tok, val)
     (out_dir / "README.md").write_text(readme, encoding="utf-8")
