@@ -136,8 +136,11 @@ def ext_for(content_type: str, disposition: str = "", url: str = "") -> str:
     ct = (content_type or "").split(";")[0].strip().lower()
     if ct in _CT_EXT:
         return _CT_EXT[ct]
-    name = posixpath.basename(urlsplit(url).path)
-    if "." in name:
+    p = urlsplit(url)
+    name = posixpath.basename(p.path)
+    # only trust the URL-path extension for non-dynamic URLs (a query string means
+    # the body is generated, e.g. index.php?t=getfile - its ".php" is meaningless)
+    if "." in name and not p.query:
         return name.rsplit(".", 1)[1].lower()[:8]
     if ct.startswith("text/"):
         return "txt"
