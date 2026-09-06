@@ -152,6 +152,8 @@ def run(
                 "url": final,
                 "status": r.status_code,
                 "content_type": ct,
+                "content_disposition": r.headers.get("content-disposition", ""),
+                "last_modified": r.headers.get("last-modified", ""),
                 "bytes": len(body),
                 "sha256": sha,
                 "final_key": final_key,

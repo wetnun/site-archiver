@@ -9,7 +9,7 @@ import fnmatch
 import hashlib
 import posixpath
 import re
-from urllib.parse import parse_qsl, quote, urljoin, urlsplit
+from urllib.parse import parse_qsl, quote, unquote, urljoin, urlsplit
 
 SKIP_PREFIXES = ("mailto:", "tel:", "javascript:", "about:", "data:")
 
@@ -102,14 +102,57 @@ def clean_link(url: str, drop) -> str:
     return path + (("?" + qs) if qs else "")
 
 
-def q_slug(url: str, drop) -> str:
+_CT_EXT = {
+    "text/html": "html", "application/xhtml+xml": "html",
+    "text/plain": "txt", "text/css": "css", "text/xml": "xml",
+    "application/xml": "xml", "application/json": "json",
+    "application/javascript": "js", "text/javascript": "js",
+    "image/jpeg": "jpg", "image/pjpeg": "jpg", "image/png": "png",
+    "image/gif": "gif", "image/webp": "webp", "image/bmp": "bmp",
+    "image/x-ms-bmp": "bmp", "image/svg+xml": "svg", "image/tiff": "tif",
+    "image/vnd.microsoft.icon": "ico", "image/x-icon": "ico",
+    "application/zip": "zip", "application/x-zip-compressed": "zip",
+    "application/x-rar": "rar", "application/x-rar-compressed": "rar",
+    "application/x-7z-compressed": "7z", "application/gzip": "gz",
+    "application/x-gzip": "gz", "application/pdf": "pdf",
+    "application/msword": "doc", "application/rtf": "rtf",
+    "application/vnd.ms-excel": "xls",
+}
+
+
+def disposition_filename(disposition: str) -> str:
+    if not disposition:
+        return ""
+    m = re.search(r"filename\*?=(?:UTF-8'')?\"?([^\";]+)\"?", disposition, re.I)
+    return unquote(m.group(1)).strip() if m else ""
+
+
+def ext_for(content_type: str, disposition: str = "", url: str = "") -> str:
+    """Best-guess file extension (no dot) from a response's content-type /
+    Content-Disposition / URL path."""
+    fn = disposition_filename(disposition)
+    if fn and "." in fn:
+        return fn.rsplit(".", 1)[1].lower()[:8]
+    ct = (content_type or "").split(";")[0].strip().lower()
+    if ct in _CT_EXT:
+        return _CT_EXT[ct]
+    name = posixpath.basename(urlsplit(url).path)
+    if "." in name:
+        return name.rsplit(".", 1)[1].lower()[:8]
+    if ct.startswith("text/"):
+        return "txt"
+    return "bin"
+
+
+def q_slug(url: str, drop, content_type: str = "", disposition: str = "") -> str:
     p = urlsplit(url)
     base = posixpath.basename(_norm_path(p.path).rstrip("/")) or "index"
     parts = "_".join(f"{k}-{v}" for k, v in _filtered_sorted_q(p.query, drop))
     raw = f"{base}__{parts}" if parts else base
     safe = re.sub(r"[^A-Za-z0-9._-]+", "-", raw)[:70].strip("-") or "q"
     h = hashlib.sha1(route_key_path(url, drop).encode("utf-8")).hexdigest()[:8]
-    return f"_q/{safe}-{h}.html"
+    ext = ext_for(content_type, disposition, url) or "html"
+    return f"_q/{safe}-{h}.{ext}"
 
 
 def signature(url: str, drop) -> str:
