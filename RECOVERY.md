@@ -57,39 +57,56 @@ Reference site: http://fabletlcmod.com/ (custom PHP + `/?id=N` routing + phpBB-i
 - Optional: DB SQL to enumerate every content URL, per site -> `url_enumeration:`.
 - Confirmation that logged-out snapshots of forum/wiki are acceptable (assumed yes).
 
-## CURRENT STATE (2026-09-05)
+## CURRENT STATE (2026-09-06)
 
 - `site-archiver` runs in WSL2 (`~/site-archiver`, Ubuntu 24.04, Python 3.12.3),
   venv `.venv`, `pip install -e .` done. git `main`, `core.autocrlf=false`,
   `work/` + `dist/` git-ignored. `git` 2.43 with GitHub auth set up. `gh` NOT
-  installed. Latest commit around `53608cb` (R2 pipeline).
-- Pipeline proven end to end on fabletlcmod.com through 3 full crawls (see
-  INCIDENT below). Crawl #3 finished clean: 13,770 records, frontier drained,
-  no traps. Real content: ~6,600 HTML pages, ~2,800 binary attachments/images,
-  ~859 MB total (349 MB images, 287 MB downloads, 221 MB HTML).
-- **IN PROGRESS: crawl #4** (task in the harness, `python -u -m archiver crawl
-  fabletlcmod.com --fresh`), the header-capturing re-crawl so attachments get
-  real filenames. Started ~2026-09-05 03:xx UTC, ~13-15k requests + ~859 MB,
-  expect several hours. Log: `work/fabletlcmod.com/crawl.log`.
-- **R2 offload pipeline built but NOT yet exercised on real data.** Unit-checked
-  only (`_r2_key`, config load, `ext_for`). `archiver build` / `verify` /
-  `upload-assets` have not run against a full crawl with the new code.
+  installed. `node`/`wrangler` NOT installed. Latest commit ~`ac0a96c`.
+- **fabletlcmod.com is crawled, built, and verified PASS.** 4 crawls total
+  (see INCIDENT). Crawl #4 (header-capturing) is the good one:
+  13,958 records, frontier drained, NO traps, NO 500s/timeouts. Crawl #3's
+  4,291 "500s" were transient origin errors under load - those attachments are
+  actually fine.
+- Build output at `dist/fabletlcmod.com/`:
+  - `public/` ~273 MB, 6,915 files = 496 path HTML pages + 6,570 `_q/` query
+    snapshots + 9 kept CSS/JS + `_maps/{routes,assets}.json` + `_redirects`
+    (9 asset-dir rules) + `_routes.json` (15 include paths).
+  - `functions/[[path]].js` ~2 KB - lazy-loads `_maps/*.json`, isolate-cached.
+  - `_assets/` (git-ignored) ~1.3 GB, 5,112 objects for R2 - images + downloads,
+    all 5,306 `?t=getfile` attachments have real filenames from Content-Disposition.
+  - `archive/{manifest,route-map,r2-manifest,verify-report}.json/.md`.
+- verify PASS: 0 missing, 0 mixed-content.
+- Total live content measured: 1,854 MB (860 img / 739 downloads / 253 HTML).
 
 ### NEXT ACTIONS (in order)
 
-1. When crawl #4 completes: check `crawl.log` tail + status counts. Expect ~4,300
-   `t=getfile` 500s (dead attachments on the origin - harmless, filtered by
-   `status==200`; NOT our fault, 0-byte bodies).
-2. `archiver build fabletlcmod.com` - first real R2 build. Inspect
-   `dist/fabletlcmod.com/`: `_assets/` layout, `archive/r2-manifest.json`,
-   `functions/[[path]].js` ASSET_MAP, `public/_redirects` asset-dir rules,
-   a few rewritten HTML files (grep for `assets.fabletlcmod.com`).
-3. `archiver verify fabletlcmod.com` - expect PASS (R2-aware now).
-4. Check the `/wiki/ -> /wiki/doku.php 301` auto-redirect against the full crawl
-   (still an open question - does it break the wiki landing page?).
-5. Local preview: `npx wrangler pages dev dist/fabletlcmod.com/public`
-   (needs Node - not installed yet; `sudo apt install nodejs npm` or nvm).
-6. Get GitHub org + real R2 bucket/domain from the user; `upload-assets`; `publish`.
+1. **Local preview of the Function** (only unverified piece - it's the sole
+   runtime code). Install Node (`sudo apt install -y nodejs npm` or nvm), then
+   `cd dist/fabletlcmod.com && npx wrangler pages dev public` and hit `/?id=5`,
+   `/forum/index.php?t=msg&th=1372`, an image path, a `?t=getfile` link.
+2. Get from the user: **GitHub org name**; **R2 bucket name + public URL**
+   (config assumes `fabletlcmod-assets` @ `https://assets.fabletlcmod.com`).
+3. `pip install -e '.[r2]'`; export `R2_ACCOUNT_ID` / `R2_ACCESS_KEY_ID` /
+   `R2_SECRET_ACCESS_KEY`; `archiver upload-assets fabletlcmod.com --dry-run`
+   then for real (1.3 GB / 5,112 objects).
+4. `archiver publish fabletlcmod.com --create --org <ORG>` (no `gh` -> it prints
+   `git remote add` + `git push`; 273 MB push).
+5. User does the Cloudflare + R2 setup from `dist/fabletlcmod.com/README.md`.
+6. RESOLVED: `/wiki/ -> /wiki/doku.php 301` is fine - `doku.php` with no query
+   serves the DokuWiki start page (200). Left as-is.
+
+### Residual risks / not yet done
+
+- The Pages **Function** is only statically reviewed - no `wrangler`/deploy test
+  yet (see action 1). `canonKey()` (JS) vs `urls._filtered_sorted_q` (Py) must
+  stay in sync - both now also drop param names with whitespace or >40 chars.
+- 273 MB repo / 6,915 files: under Pages' 20k-file limit, fine, but each deploy
+  clones it. Acceptable; watch if more sites are bigger.
+- Snapshots still contain links to excluded URLs (`t=search`, `t=finduser`,
+  `feed.php`); these 404 on click. Cosmetic; could neutralize in a later pass.
+- `emitted pages: 496` seems low vs 6,570 query snapshots - expected here
+  (this site is almost entirely `?query`-routed), but sanity-check per site.
 
 ### fabletlcmod.com facts learned
 
