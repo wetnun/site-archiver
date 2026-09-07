@@ -62,7 +62,19 @@ Reference site: http://fabletlcmod.com/ (custom PHP + `/?id=N` routing + phpBB-i
 - `site-archiver` runs in WSL2 (`~/site-archiver`, Ubuntu 24.04, Python 3.12.3),
   venv `.venv`, `pip install -e .` done. git `main`, `core.autocrlf=false`,
   `work/` + `dist/` git-ignored. `git` 2.43 with GitHub auth set up. `gh` NOT
-  installed. `node`/`wrangler` NOT installed. Latest commit ~`ac0a96c`.
+  installed. Latest commit ~`96885ff`.
+- **Node v24.20.0 + npm 11.19 + wrangler 4.129** installed USER-SPACE at
+  `~/.local/node` (PATH line in `~/.profile` and `~/.bashrc`; no sudo, apt's
+  old node 18 left untouched). `npm i -g` needs
+  `--allow-scripts=esbuild,workerd` (npm 11 blocks lifecycle scripts;
+  `workerd` postinstall fetches the 150 MB local runtime).
+- **Pages Function verified** via `wrangler pages dev` against the real build:
+  `/?id=5` and `?t=msg&th=N` serve inline with the URL preserved; param
+  reordering + session-param drop match; `?t=getfile` -> 302 to R2; image
+  paths -> 302 to R2; unknown path -> 404; `/wiki/` -> 301. To re-run:
+  `cd dist/fabletlcmod.com && PATH=$HOME/.local/node/bin:$PATH wrangler pages dev
+  --port 8788 --ip 127.0.0.1` (run as a tracked bg task, not `nohup &` - that
+  dies when the wsl command returns).
 - **fabletlcmod.com is crawled, built, and verified PASS.** 4 crawls total
   (see INCIDENT). Crawl #4 (header-capturing) is the good one:
   13,958 records, frontier drained, NO traps, NO 500s/timeouts. Crawl #3's
@@ -81,10 +93,7 @@ Reference site: http://fabletlcmod.com/ (custom PHP + `/?id=N` routing + phpBB-i
 
 ### NEXT ACTIONS (in order)
 
-1. **Local preview of the Function** (only unverified piece - it's the sole
-   runtime code). Install Node (`sudo apt install -y nodejs npm` or nvm), then
-   `cd dist/fabletlcmod.com && npx wrangler pages dev public` and hit `/?id=5`,
-   `/forum/index.php?t=msg&th=1372`, an image path, a `?t=getfile` link.
+1. DONE - Function verified locally with wrangler (see state above).
 2. Get from the user: **GitHub org name**; **R2 bucket name + public URL**
    (config assumes `fabletlcmod-assets` @ `https://assets.fabletlcmod.com`).
 3. `pip install -e '.[r2]'`; export `R2_ACCOUNT_ID` / `R2_ACCESS_KEY_ID` /
