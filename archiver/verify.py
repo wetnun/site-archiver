@@ -46,7 +46,12 @@ def verify(cfg: SiteConfig, work_dir: Path, out_dir: Path, log=print) -> bool:
         if urls.has_query(u, drop):
             key = urls.route_key_path(u, drop)
             tgt = rmap.get(key)
-            if not tgt or not (pub / tgt.lstrip("/")).is_file():
+            # route-map values are extensionless for .html (clean-URL serving)
+            hit = tgt and (
+                (pub / tgt.lstrip("/")).is_file()
+                or (pub / (tgt.lstrip("/") + ".html")).is_file()
+            )
+            if not hit:
                 missing.append(f"{u}  ->  route {key}")
             else:
                 routes += 1
