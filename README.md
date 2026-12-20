@@ -43,3 +43,25 @@ scan the manifest for crawl traps before a full run (see RECOVERY.md).
 
 `work/` and `dist/` are gitignored. When `r2.public_base` is empty the R2 path is
 off and binaries go into `public/` with Git LFS instead.
+
+## DNS migration (Linode -> Cloudflare): `tools/dns_migrate.py`
+
+Standalone script (Python stdlib; `dig` optional). Tokens come from env
+(`LINODE_TOKEN`, `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`) or the git-ignored
+`auth.json` (`{"linode": "...", "cloudflare": "...", "account_id": "..."}`).
+
+- Linode token: Personal Access Token, *Domains: Read Only*.
+- Cloudflare token: Zone:Read + DNS:Edit (+ Zone:Edit if you use `--create-zone`).
+
+```bash
+python3 tools/dns_migrate.py example.com                          # dry run: shows every record
+python3 tools/dns_migrate.py example.com --apply --create-zone    # create zone + records
+python3 tools/dns_migrate.py example.com --verify                 # dig Linode NS vs Cloudflare NS
+```
+
+Then change the name servers at the registrar to the two printed by the script.
+It is idempotent (existing records are skipped), never deletes anything, creates
+records DNS-only unless `--proxy www,@` is given, and skips apex NS / PTR / SOA.
+For a site moving to Pages: copy DNS first (mail etc. keeps working), switch
+name servers, THEN attach the custom domain to the Pages project (Cloudflare
+replaces the apex/www web records with its own CNAME).
