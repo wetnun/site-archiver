@@ -322,3 +322,11 @@ whether to exclude the shape or raise its cap. Don't assume a trip means junk.
 - Local `wrangler pages dev` needs `--compatibility-date 2026-09-10` (installed
   workerd is older than the generated date); run as tracked bg task with `timeout`.
 - Pages project is `fabletlcmod` -> https://fabletlcmod.pages.dev ; R2 objects now 5,293.
+- 2026-12-20: live pages.dev sample check (400 random archived URLs) found (a) 14/400
+  `.html` URLs got the Pages clean-URL 308 redirect (URL changed), (b) direct hits on
+  some old asset URLs 404'd (collapsed prefix redirects skipped dirs with kept
+  content). Fixes in emit_repo: `.html` URLs get a `_redirects` 200 REWRITE to the
+  clean path (URL preserved); every path-based R2 asset gets its own EXACT 302 rule
+  (<=1500; falls back to prefix rules). `_redirects` now ~1,680 static rules; Pages
+  limits are 2000 static / 100 dynamic (build warns when exceeded). Sample checker
+  idea: random-sample manifest URLs vs https://<project>.pages.dev, no-redirect GET.
