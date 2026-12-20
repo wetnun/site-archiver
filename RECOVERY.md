@@ -45,15 +45,29 @@ Reference site: http://fabletlcmod.com/ (custom PHP + `/?id=N` routing + phpBB-i
 
 ## STILL NEEDED FROM THE USER
 
-- GitHub org name -> currently the placeholder `REPLACE-ME-ORG` in
-  `sites/*.yaml`. Set `github_org:` there (or pass `--org` to `archiver publish`).
-- R2 bucket name + public base URL. `sites/fabletlcmod.com.yaml` currently
-  assumes bucket `fabletlcmod-assets` served at `https://assets.fabletlcmod.com`
-  (an R2 custom domain). If they use the `pub-xxxx.r2.dev` URL instead, set
-  `r2.public_base` to that and re-run `archiver build`.
-- R2 API credentials in the env for `archiver upload-assets`:
-  `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`
-  (+ `pip install 'site-archiver[r2]'` for boto3).
+RESOLVED 2026-12-20 (kept for history):
+- GitHub org = `wetnun`. Tooling repo `wetnun/site-archiver`; site repo
+  `wetnun/fabletclmod` (sic - user's spelling; the domain is fabletlcmod.com).
+  `dist/<domain>/` is its own git repo (user did `git init` + first push); the
+  tooling repo git-ignores `dist/`. `archiver build` never touches `.git`.
+- ONE shared R2 bucket `old-sites` for all sites; per-site key prefix
+  (`r2.key_prefix: fabletlcmod.com`). TEST public URL = the bucket's r2.dev
+  managed domain `https://pub-55b43e9b8d624769bc634e7f87252764.r2.dev` (enabled
+  via API 2026-12-20; r2.dev is rate-limited -> swap for a custom domain at
+  cutover, then rebuild+republish; keys don't change so NO re-upload).
+- Testing happens on `<project>.pages.dev` (no domain needed). `staging: true`
+  in the site YAML emits `X-Robots-Tag: noindex`; set false for cutover build.
+- Credentials: git-ignored `auth.json` at the repo root:
+  `{"cloudflare": "<cfut_ user/account token>", "account_id": "...",
+  "r2_access_key": "...", "r2_secret_key": "..."}`. `archiver/r2.py` reads R2
+  creds from env OR auth.json. NEVER commit/print it. Cloudflare account id
+  `536d909140cb5fbfaf10a8d20685a380`. The Global API Key (`cfk_`) was once put
+  there by mistake - user told to roll it.
+- Pages "Git integration" project must be created by the user in the dashboard
+  (GitHub OAuth app can't be authorised via API). Connect `wetnun/fabletclmod`,
+  build command: none, output dir: `public`.
+
+STILL OPEN:
 - Optional: DB SQL to enumerate every content URL, per site -> `url_enumeration:`.
 - Confirmation that logged-out snapshots of forum/wiki are acceptable (assumed yes).
 
@@ -94,13 +108,11 @@ Reference site: http://fabletlcmod.com/ (custom PHP + `/?id=N` routing + phpBB-i
 ### NEXT ACTIONS (in order)
 
 1. DONE - Function verified locally with wrangler (see state above).
-2. Get from the user: **GitHub org name**; **R2 bucket name + public URL**
-   (config assumes `fabletlcmod-assets` @ `https://assets.fabletlcmod.com`).
-3. `pip install -e '.[r2]'`; export `R2_ACCOUNT_ID` / `R2_ACCESS_KEY_ID` /
-   `R2_SECRET_ACCESS_KEY`; `archiver upload-assets fabletlcmod.com --dry-run`
-   then for real (1.3 GB / 5,112 objects).
-4. `archiver publish fabletlcmod.com --create --org <ORG>` (no `gh` -> it prints
-   `git remote add` + `git push`; 273 MB push).
+2. DONE - org/bucket/r2.dev settled (see above); key_prefix + staging flag added.
+3. 2026-12-20: `archiver upload-assets fabletlcmod.com` run (5,112 objects, 1.3 GB,
+   8 threads, skips existing; log in `work/upload.log`). Re-run is idempotent.
+4. Commit the rebuilt `dist/fabletlcmod.com` (links now point at the r2.dev URL
+   with the `fabletlcmod.com/` prefix) and push it (user approves the push).
 5. User does the Cloudflare + R2 setup from `dist/fabletlcmod.com/README.md`.
 6. RESOLVED: `/wiki/ -> /wiki/doku.php 301` is fine - `doku.php` with no query
    serves the DokuWiki start page (200). Left as-is.

@@ -47,6 +47,9 @@ class R2Cfg:
     bucket: str = ""
     public_base: str = ""          # e.g. https://pub-xxxx.r2.dev or https://assets.example.com
     getfile_mode: str = "redirect"  # redirect (302 to R2) | proxy (Function streams it)
+    # Object-key prefix so many sites can share ONE bucket (e.g. the site's
+    # domain). URLs become <public_base>/<key_prefix>/<path>. Empty = no prefix.
+    key_prefix: str = ""
     # content-types that STAY in the repo; everything else is offloaded to R2:
     keep_content_types: list[str] = dataclasses.field(default_factory=lambda: [
         "text/html", "application/xhtml+xml", "text/css", "text/javascript",
@@ -58,6 +61,16 @@ class R2Cfg:
     def active(self) -> bool:
         return bool(self.public_base)
 
+    @property
+    def prefix(self) -> str:
+        return self.key_prefix.strip("/")
+
+    @property
+    def base_url(self) -> str:
+        """Public URL under which this site's objects are served."""
+        b = self.public_base.rstrip("/")
+        return f"{b}/{self.prefix}" if self.prefix else b
+
 
 @dataclasses.dataclass
 class SiteConfig:
@@ -65,6 +78,9 @@ class SiteConfig:
     origin: str
     github_org: str = "REPLACE-ME-ORG"
     repo_name: str = ""
+    # staging: emit `X-Robots-Tag: noindex` on every response (turn off for the
+    # production cutover build).
+    staging: bool = False
     seeds: list[str] = dataclasses.field(default_factory=lambda: ["/"])
     url_enumeration: list[str] = dataclasses.field(default_factory=list)
     crawl: CrawlCfg = dataclasses.field(default_factory=CrawlCfg)

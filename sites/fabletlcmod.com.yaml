@@ -1,7 +1,8 @@
 domain: fabletlcmod.com
 origin: http://fabletlcmod.com
-github_org: REPLACE-ME-ORG          # set once the GitHub org name is known
-repo_name: fabletlcmod-com
+github_org: wetnun
+staging: true                 # X-Robots-Tag noindex; set false for the production cutover build
+repo_name: fabletclmod        # as created on GitHub (note: not "fabletlcmod")
 
 seeds:
   - /
@@ -115,8 +116,9 @@ rewrite:
 # domain at it during Cloudflare setup; if you use the r2.dev URL instead, put
 # that here and re-run `archiver build`.
 r2:
-  bucket: fabletlcmod-assets
-  public_base: https://assets.fabletlcmod.com
+  bucket: old-sites             # ONE shared bucket for all sites
+  key_prefix: fabletlcmod.com   # per-site prefix inside the shared bucket
+  public_base: https://pub-55b43e9b8d624769bc634e7f87252764.r2.dev   # r2.dev TEST url; swap for a custom domain at cutover
   getfile_mode: redirect        # 302 to R2 for ?t=getfile downloads; "proxy" to keep the URL bar
 
 lfs_patterns:

@@ -101,17 +101,20 @@ def build(cfg: SiteConfig, work_dir: Path, out_dir: Path, log=print) -> dict:
             ct == "" and _is_htmlish(ct, store.get(v["sha256"])[:4000])
         )
         if offload:
-            key = _r2_key(u, v, drop)
-            asset_map[urls.route_key_path(u, drop)] = (
-                cfg.r2.public_base.rstrip("/") + "/" + key
-            )
+            rel = _r2_key(u, v, drop)                    # path within the site
+            key = f"{cfg.r2.prefix}/{rel}" if cfg.r2.prefix else rel   # bucket key
+            asset_map[urls.route_key_path(u, drop)] = cfg.r2.base_url + "/" + rel
             r2_manifest[key] = {
                 "sha256": v["sha256"],
                 "content_type": ct or "application/octet-stream",
                 "bytes": v.get("bytes", 0),
                 "src": u,
             }
+            disp = v.get("content_disposition", "")
+            if disp and disp.isascii():
+                r2_manifest[key]["content_disposition"] = disp
             v["r2_key"] = key
+            v["r2_rel"] = rel
             continue
         if urls.has_query(u, drop):
             slug = urls.q_slug(u, drop, ct, v.get("content_disposition", ""))
@@ -212,10 +215,10 @@ def _asset_dir_redirects(cfg, kept_url_paths: set[str], ok, log) -> list[tuple[s
     content (files or ?query routes). Cloudflare honours ~100 dynamic rules, so
     we collapse hard and cap. Correctness for embedded refs does not depend on
     these - HTML rewriting already points them at R2."""
-    base = cfg.r2.public_base.rstrip("/")
+    base = cfg.r2.base_url
     asset_paths = sorted(
-        "/" + v["r2_key"] for v in ok.values()
-        if v.get("r2_key") and "/_getfile/" not in v["r2_key"]
+        "/" + v["r2_rel"] for v in ok.values()
+        if v.get("r2_rel") and "/_getfile/" not in v["r2_rel"]
     )
     if not asset_paths:
         return []
@@ -318,9 +321,10 @@ def _write_redirects(cfg, pub: Path, auto, dir_rules) -> None:
 
 
 def _write_headers(cfg, pub: Path) -> None:
-    (pub / "_headers").write_text(
-        (_TPL / "headers").read_text(encoding="utf-8"), encoding="utf-8"
-    )
+    text = (_TPL / "headers").read_text(encoding="utf-8")
+    if cfg.staging:
+        text += "\n/*\n  X-Robots-Tag: noindex, nofollow\n"
+    (pub / "_headers").write_text(text, encoding="utf-8")
 
 
 def _write_404(cfg, pub: Path) -> None:
