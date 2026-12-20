@@ -17,6 +17,15 @@ class CrawlCfg:
     timeout_s: int = 30
     retries: int = 4               # extra attempts on 5xx / network errors (flaky origins)
     retry_backoff_s: float = 2.0   # sleep = backoff * attempt
+    # Some PHP origins answer HTTP 200 with an error body when their DB is down
+    # (e.g. "Couldn't connect to database."). Bodies < 4 KB containing one of
+    # these strings are treated like a 5xx: retried, never archived as content.
+    error_body_markers: list[str] = dataclasses.field(default_factory=lambda: [
+        "Couldn't connect to database",
+        "Could not connect to database",
+        "Error establishing a database connection",
+        "MySQL server has gone away",
+    ])
     user_agent: str = (
         "site-archiver/0.1 (+static archival crawl; run by the site owner)"
     )

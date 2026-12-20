@@ -38,6 +38,14 @@ _CSS_URL = re.compile(r'url\(\s*([\'"]?)([^)\'"]+)\1\s*\)', re.I)
 _CSS_IMPORT = re.compile(r'@import\s+([\'"])([^\'"]+)\1', re.I)
 
 
+def _soft_error(status: int, body: bytes, markers: list[str]) -> bool:
+    """HTTP 200 whose small body is really a DB/app error message."""
+    if status != 200 or len(body) >= 4000 or not markers:
+        return False
+    text = body.decode("utf-8", errors="replace")
+    return any(m in text for m in markers)
+
+
 def css_links(css: str, base: str) -> list[str]:
     """url(...) and @import targets in CSS text (stylesheets, <style>, style="")."""
     out: list[str] = []
@@ -126,7 +134,10 @@ def run(
     if retry_errors:
         # drop 5xx / network-error records so they are fetched again
         bad = [k for k, v in manifest.items()
-               if "error" in v or (v.get("status") or 0) >= 500]
+               if "error" in v or (v.get("status") or 0) >= 500
+               or (v.get("status") == 200 and v.get("bytes", 9999) < 4000
+                   and "sha256" in v
+                   and _soft_error(200, store.get(v["sha256"]), cfg.crawl.error_body_markers))]
         for k in bad:
             frontier.append(manifest[k]["requested"])
             del manifest[k]
@@ -175,6 +186,7 @@ def run(
         frontier.extend(uniq)
         log(f"rescan: {len(frontier) - before} new URL(s) queued from stored pages")
 
+    markers = cfg.crawl.error_body_markers
     headers = {"User-Agent": cfg.crawl.user_agent, "Accept": "*/*"}
     delay = cfg.crawl.delay_ms / 1000.0
     fetched = 0
@@ -213,19 +225,22 @@ def run(
 
             r = None
             err = None
+            soft = False
             for attempt in range(cfg.crawl.retries + 1):
                 try:
                     r = client.get(raw_url)
                     err = None
-                    if r.status_code < 500:
+                    soft = _soft_error(r.status_code, r.content, markers)
+                    if r.status_code < 500 and not soft:
                         break
                 except Exception as e:  # noqa: BLE001
-                    r, err = None, e
+                    r, err, soft = None, e, False
                 if attempt < cfg.crawl.retries:
                     time.sleep(cfg.crawl.retry_backoff_s * (attempt + 1))
             if r is None:  # never got a response: record and move on
                 manifest[key] = {"requested": raw_url, "error": repr(err)}
                 continue
+            status = 503 if soft else r.status_code   # soft = 200 with a DB-error body
 
             body = r.content
             ct = r.headers.get("content-type", "").split(";")[0].strip().lower()
@@ -235,7 +250,7 @@ def run(
             manifest[key] = {
                 "requested": raw_url,
                 "url": final,
-                "status": r.status_code,
+                "status": status,
                 "content_type": ct,
                 "content_disposition": r.headers.get("content-disposition", ""),
                 "last_modified": r.headers.get("last-modified", ""),
@@ -248,9 +263,9 @@ def run(
             sig_counts[sig] = sig_counts.get(sig, 0) + 1
             fetched += 1
 
-            if r.status_code == 200 and _looks_html(ct, body):
+            if status == 200 and _looks_html(ct, body):
                 enqueue(extract_links(body, final))
-            elif r.status_code == 200 and ct == "text/css":
+            elif status == 200 and ct == "text/css":
                 enqueue(extract_css_links(body, final))
 
             if fetched % 25 == 0:

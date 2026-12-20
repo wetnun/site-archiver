@@ -344,3 +344,20 @@ whether to exclude the shape or raise its cap. Don't assume a trip means junk.
   `A @`/`A www` -> 45.79.107.216 (DNS only).
 - Token (account API token in auth.json) cannot read zones/DNS; Pages domain attach is done
   by the user in the dashboard unless the token is widened (Zone:Read, DNS:Edit).
+
+## fable3mod.com (site #2) - state 2026-12-20
+- Same stack/host as fabletlcmod (CentOS Apache, DokuWiki `/wiki/`, FUDforum at `/forums/` NOT `/forum/`).
+  Config `sites/fable3mod.com.yaml` (staging: true, shared bucket `old-sites`, prefix `fable3mod.com`,
+  r2.dev test URL). GitHub repo `wetnun/fable3mod`, Pages project name `fable3mod`.
+- Origin is FLAKY: ~35% random HTTP 500s, AND sometimes HTTP 200 with the body "Couldn't connect to
+  database." Crawler now retries 5xx (`crawl.retries`, backoff) and treats small bodies containing
+  `crawl.error_body_markers` as failures (status 503, never archived). `archiver crawl <d> --retry-errors`
+  re-fetches any remaining 5xx/soft-error records (also rescans stored small 200s for markers).
+- `/forums/pdf.php` (thread PDF export) excluded as duplicate content.
+- `/?id=N` is the home news page for every N (only ids 30/40 differ, empty) -> nothing to enumerate.
+- Crawl result: 1,076 records (200:1073, 404:3), ~31 MB live; build: 871 files, 849 query snapshots, 202 R2
+  objects (13 MB) uploaded to `old-sites/fable3mod.com/`; verify PASS; wrangler pages dev sample OK.
+- Site repo `dist/fable3mod.com` git-initialised + committed locally (55ac6ff); remote `origin` =
+  git@github.com:wetnun/fable3mod.git; NOT pushed yet. Still TODO: push, create Pages project (Git
+  connect, output dir `public`), copy DNS Linode -> Cloudflare (tools/dns_migrate.py), R2 custom domain
+  or reuse `assets.fabletlcmod.com`?, then rebuild with staging:false + final public_base, attach domains.
