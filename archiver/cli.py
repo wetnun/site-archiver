@@ -68,11 +68,14 @@ def paths(domain: str) -> None:
 @click.option("--rescan", is_flag=True,
               help="re-extract links from already-stored pages/CSS and fetch only what "
                    "the earlier crawl missed (css url(), background=, favicon, ...)")
-def crawl(domain: str, limit, fresh, seed_file, rescan) -> None:
+@click.option("--retry-errors", is_flag=True,
+              help="re-fetch records that ended in HTTP 5xx / network error")
+def crawl(domain: str, limit, fresh, seed_file, rescan, retry_errors) -> None:
     """Crawl the live origin into work/<domain>/."""
     cfg = _load(domain)
     w, _ = _dirs(domain)
     _crawl.run(cfg, w, limit=limit, fresh=fresh, rescan=rescan,
+               retry_errors=retry_errors,
                seed_file=Path(seed_file) if seed_file else None, log=click.echo)
 
 

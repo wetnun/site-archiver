@@ -98,6 +98,7 @@ def run(
     fresh: bool = False,
     seed_file: Path | None = None,
     rescan: bool = False,
+    retry_errors: bool = False,
     log=print,
 ) -> dict:
     work_dir = Path(work_dir)
@@ -121,6 +122,16 @@ def run(
             if "sha256" in v:
                 sig = urls.signature(v["url"], cfg.crawl.drop_query_params)
                 sig_counts[sig] = sig_counts.get(sig, 0) + 1
+
+    if retry_errors:
+        # drop 5xx / network-error records so they are fetched again
+        bad = [k for k, v in manifest.items()
+               if "error" in v or (v.get("status") or 0) >= 500]
+        for k in bad:
+            frontier.append(manifest[k]["requested"])
+            del manifest[k]
+            seen.discard(k)
+        log(f"retry-errors: re-queued {len(bad)} failed URL(s)")
 
     seeds: list[str] = []
     if fresh or not manifest:
@@ -200,10 +211,20 @@ def run(
                 continue
             seen.add(key)
 
-            try:
-                r = client.get(raw_url)
-            except Exception as e:  # noqa: BLE001 - record and move on
-                manifest[key] = {"requested": raw_url, "error": repr(e)}
+            r = None
+            err = None
+            for attempt in range(cfg.crawl.retries + 1):
+                try:
+                    r = client.get(raw_url)
+                    err = None
+                    if r.status_code < 500:
+                        break
+                except Exception as e:  # noqa: BLE001
+                    r, err = None, e
+                if attempt < cfg.crawl.retries:
+                    time.sleep(cfg.crawl.retry_backoff_s * (attempt + 1))
+            if r is None:  # never got a response: record and move on
+                manifest[key] = {"requested": raw_url, "error": repr(err)}
                 continue
 
             body = r.content

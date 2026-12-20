@@ -15,6 +15,8 @@ class CrawlCfg:
     max_pages: int = 50000
     max_per_signature: int = 3000  # circuit breaker: cap fetches per (path + param-NAMES) shape
     timeout_s: int = 30
+    retries: int = 4               # extra attempts on 5xx / network errors (flaky origins)
+    retry_backoff_s: float = 2.0   # sleep = backoff * attempt
     user_agent: str = (
         "site-archiver/0.1 (+static archival crawl; run by the site owner)"
     )
