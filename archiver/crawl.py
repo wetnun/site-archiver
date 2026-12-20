@@ -7,6 +7,7 @@ crawl is resumable: re-running continues; pass fresh=True to start over.
 from __future__ import annotations
 
 import json
+import re
 import time
 from collections import deque
 from pathlib import Path
@@ -22,7 +23,34 @@ _LINK_ATTRS = [
     ("a", "href"), ("link", "href"), ("script", "src"), ("img", "src"),
     ("iframe", "src"), ("frame", "src"), ("area", "href"), ("embed", "src"),
     ("object", "data"), ("source", "src"), ("audio", "src"), ("video", "poster"),
+    # legacy presentational attrs and image buttons
+    ("body", "background"), ("table", "background"), ("td", "background"),
+    ("th", "background"), ("tr", "background"), ("input", "src"),
 ]
+
+# files browsers/crawlers request without any page linking to them
+_WELL_KNOWN = [
+    "/favicon.ico", "/robots.txt", "/sitemap.xml", "/apple-touch-icon.png",
+    "/crossdomain.xml",
+]
+
+_CSS_URL = re.compile(r'url\(\s*([\'"]?)([^)\'"]+)\1\s*\)', re.I)
+_CSS_IMPORT = re.compile(r'@import\s+([\'"])([^\'"]+)\1', re.I)
+
+
+def css_links(css: str, base: str) -> list[str]:
+    """url(...) and @import targets in CSS text (stylesheets, <style>, style="")."""
+    out: list[str] = []
+    for rx in (_CSS_URL, _CSS_IMPORT):
+        for mt in rx.finditer(css):
+            raw = mt.group(2).strip()
+            if raw and not raw.lower().startswith(urls.SKIP_PREFIXES) and not raw.startswith("#"):
+                out.append(urls.absolutize(base, raw))
+    return out
+
+
+def extract_css_links(body: bytes, css_url: str) -> list[str]:
+    return css_links(body.decode("utf-8", errors="replace"), css_url)
 
 
 def _looks_html(content_type: str, body: bytes) -> bool:
@@ -53,6 +81,12 @@ def extract_links(html: bytes, page_url: str) -> list[str]:
             u = cand.strip().split(" ")[0]
             if u:
                 out.append(urls.absolutize(base, u))
+    # CSS referenced from inline style="" attributes and <style> blocks
+    for el in soup.find_all(style=True):
+        out.extend(css_links(el["style"], base))
+    for el in soup.find_all("style"):
+        if el.string:
+            out.extend(css_links(el.string, base))
     return out
 
 
@@ -63,6 +97,7 @@ def run(
     limit: int | None = None,
     fresh: bool = False,
     seed_file: Path | None = None,
+    rescan: bool = False,
     log=print,
 ) -> dict:
     work_dir = Path(work_dir)
@@ -95,10 +130,39 @@ def run(
             line = line.strip()
             if line and not line.startswith("#"):
                 seeds.append(urls.absolutize(cfg.origin, line))
+    seeds += [urls.absolutize(cfg.origin, s) for s in _WELL_KNOWN]
     for s in seeds:
         k = urls.route_key_full(s, cfg.crawl.drop_query_params)
         if k not in seen:
             frontier.append(s)
+
+    def enqueue(links):
+        for link in links:
+            lk = urls.route_key_full(link, cfg.crawl.drop_query_params)
+            if (
+                lk not in seen
+                and urls.is_internal(link, cfg.origin_host)
+                and not urls.excluded(link, cfg.crawl.exclude_paths)
+            ):
+                frontier.append(link)
+
+    if rescan:
+        # re-extract links from every stored HTML/CSS body with the CURRENT
+        # extractor, queueing only URLs the earlier crawl never discovered
+        before = len(frontier)
+        for v in list(manifest.values()):
+            if v.get("status") != 200 or "sha256" not in v:
+                continue
+            ct = v.get("content_type", "")
+            body = store.get(v["sha256"])
+            if _looks_html(ct, body):
+                enqueue(extract_links(body, v["url"]))
+            elif ct == "text/css":
+                enqueue(extract_css_links(body, v["url"]))
+        uniq = list(dict.fromkeys(frontier))
+        frontier.clear()
+        frontier.extend(uniq)
+        log(f"rescan: {len(frontier) - before} new URL(s) queued from stored pages")
 
     headers = {"User-Agent": cfg.crawl.user_agent, "Accept": "*/*"}
     delay = cfg.crawl.delay_ms / 1000.0
@@ -164,14 +228,9 @@ def run(
             fetched += 1
 
             if r.status_code == 200 and _looks_html(ct, body):
-                for link in extract_links(body, final):
-                    lk = urls.route_key_full(link, cfg.crawl.drop_query_params)
-                    if (
-                        lk not in seen
-                        and urls.is_internal(link, cfg.origin_host)
-                        and not urls.excluded(link, cfg.crawl.exclude_paths)
-                    ):
-                        frontier.append(link)
+                enqueue(extract_links(body, final))
+            elif r.status_code == 200 and ct == "text/css":
+                enqueue(extract_css_links(body, final))
 
             if fetched % 25 == 0:
                 checkpoint()

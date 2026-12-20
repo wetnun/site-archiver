@@ -2,7 +2,7 @@ domain: fabletlcmod.com
 origin: http://fabletlcmod.com
 github_org: wetnun
 staging: true                 # X-Robots-Tag noindex; set false for the production cutover build
-repo_name: fabletclmod        # as created on GitHub (note: not "fabletlcmod")
+repo_name: fabletlcmod        # GitHub repo + Pages project name
 
 seeds:
   - /

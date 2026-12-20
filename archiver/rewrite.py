@@ -15,7 +15,7 @@ from . import urls
 from .config import SiteConfig
 
 _ATTR = re.compile(
-    r'(?P<pre>\b(?:href|src|poster|data|action)\s*=\s*)'
+    r'(?P<pre>\b(?:href|src|poster|data|action|background)\s*=\s*)'
     r'(?P<q>["\'])(?P<url>[^"\'>\r\n]*?)(?P=q)',  # non-greedy: tolerate spaces in broken URLs
     re.I,
 )

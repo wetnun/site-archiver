@@ -306,3 +306,19 @@ whether to exclude the shape or raise its cap. Don't assume a trip means junk.
 - `gh` not installed -> `archiver publish --create` will fall back to printing
   manual commands until GitHub CLI is present and authenticated.
 - Harden `exclude_paths` for the forum once the first real crawl shows its shape.
+
+## UPDATE 2026-12-20 (late): crawler gap fixed
+- Live Pages test: `/favicon.ico` and `/top-background.jpg` were 404. Cause: crawler
+  only followed HTML links. Now also follows CSS `url()`/`@import` (stylesheets,
+  `<style>`, `style=""`), `background=` attrs, `<input src>`, and always tries
+  well-known files (favicon.ico, robots.txt, sitemap.xml, ...). `archiver crawl <d>
+  --rescan` re-extracts from stored bodies and fetches only what was missed
+  (fabletlcmod: +276 fetched, 183 new 200s; 31 getfile ids 500/404 flaky on the ORIGIN
+  = genuinely broken attachments, unobtainable).
+- `text/plain` + icon types are now kept in the repo (robots.txt/favicon.ico served
+  directly, not redirected to R2).
+- GOTCHA: `repo_name` in the site YAML is also the wrangler.toml `name` (Pages
+  project name); a rebuild overwrites hand edits to wrangler.toml. Now `fabletlcmod`.
+- Local `wrangler pages dev` needs `--compatibility-date 2026-09-10` (installed
+  workerd is older than the generated date); run as tracked bg task with `timeout`.
+- Pages project is `fabletlcmod` -> https://fabletlcmod.pages.dev ; R2 objects now 5,293.

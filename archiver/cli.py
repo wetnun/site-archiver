@@ -65,11 +65,14 @@ def paths(domain: str) -> None:
 @click.option("--fresh", is_flag=True, help="ignore existing manifest/frontier")
 @click.option("--seed-file", type=click.Path(exists=True, dir_okay=False),
               help="extra seed URLs/paths, one per line (e.g. from DB enumeration)")
-def crawl(domain: str, limit, fresh, seed_file) -> None:
+@click.option("--rescan", is_flag=True,
+              help="re-extract links from already-stored pages/CSS and fetch only what "
+                   "the earlier crawl missed (css url(), background=, favicon, ...)")
+def crawl(domain: str, limit, fresh, seed_file, rescan) -> None:
     """Crawl the live origin into work/<domain>/."""
     cfg = _load(domain)
     w, _ = _dirs(domain)
-    _crawl.run(cfg, w, limit=limit, fresh=fresh,
+    _crawl.run(cfg, w, limit=limit, fresh=fresh, rescan=rescan,
                seed_file=Path(seed_file) if seed_file else None, log=click.echo)
 
 
