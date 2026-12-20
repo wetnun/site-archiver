@@ -330,3 +330,17 @@ whether to exclude the shape or raise its cap. Don't assume a trip means junk.
   (<=1500; falls back to prefix rules). `_redirects` now ~1,680 static rules; Pages
   limits are 2000 static / 100 dynamic (build warns when exceeded). Sample checker
   idea: random-sample manifest URLs vs https://<project>.pages.dev, no-redirect GET.
+
+## UPDATE 2026-12-20 (cutover prep)
+- Registry delegation for fabletlcmod.com now points at Cloudflare (arch/etta.ns.cloudflare.com);
+  DNS was copied with tools/dns_migrate.py. Local resolvers may lag (old TTLs).
+- R2 custom domain `assets.fabletlcmod.com` is active on bucket `old-sites` (objects under
+  `/fabletlcmod.com/...`). site YAML now: `public_base: https://assets.fabletlcmod.com`,
+  `staging: false`. Rebuilt + verified; NO re-upload needed (same keys).
+- FOUND: Cloudflare apex + www records were imported as PROXIED A -> 45.79.107.216 (old
+  server). Over HTTPS the old origin answers with the CentOS "Apache Test Page" (403) because
+  its 443 vhost is a default one. Fix = delete those A/AAAA records and attach `fabletlcmod.com`
+  + `www.fabletlcmod.com` as Pages custom domains (project `fabletlcmod`). Rollback = recreate
+  `A @`/`A www` -> 45.79.107.216 (DNS only).
+- Token (account API token in auth.json) cannot read zones/DNS; Pages domain attach is done
+  by the user in the dashboard unless the token is widened (Zone:Read, DNS:Edit).

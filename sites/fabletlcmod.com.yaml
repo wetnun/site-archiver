@@ -1,7 +1,7 @@
 domain: fabletlcmod.com
 origin: http://fabletlcmod.com
 github_org: wetnun
-staging: true                 # X-Robots-Tag noindex; set false for the production cutover build
+staging: false                # cutover build: no noindex header
 repo_name: fabletlcmod        # GitHub repo + Pages project name
 
 seeds:
@@ -118,7 +118,7 @@ rewrite:
 r2:
   bucket: old-sites             # ONE shared bucket for all sites
   key_prefix: fabletlcmod.com   # per-site prefix inside the shared bucket
-  public_base: https://pub-55b43e9b8d624769bc634e7f87252764.r2.dev   # r2.dev TEST url; swap for a custom domain at cutover
+  public_base: https://assets.fabletlcmod.com   # R2 custom domain on bucket old-sites (objects live under /fabletlcmod.com/)
   getfile_mode: redirect        # 302 to R2 for ?t=getfile downloads; "proxy" to keep the URL bar
 
 lfs_patterns:
