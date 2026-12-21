@@ -58,6 +58,8 @@ def verify(cfg: SiteConfig, work_dir: Path, out_dir: Path, log=print) -> bool:
         else:
             rel = urls.dest_path(u, drop)
             p = pub / rel
+            if not p.is_file() and (pub / (rel + ".html")).is_file():
+                p = pub / (rel + ".html")      # file/dir name collision (see emit_repo)
             if not p.is_file() or p.stat().st_size == 0:
                 missing.append(f"{u}  ->  {rel}")
             elif rel.lower().endswith(_HTML_EXT):

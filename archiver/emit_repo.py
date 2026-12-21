@@ -126,6 +126,16 @@ def build(cfg: SiteConfig, work_dir: Path, out_dir: Path, log=print) -> dict:
             route_map[urls.route_key_path(u, drop)] = "/" + served
         else:
             dests[k] = urls.dest_path(u, drop)
+    # A URL like /wiki/doku.php (file) can coexist with /wiki/doku.php/Welcome
+    # (needs doku.php to be a DIRECTORY). Park the file at <name>.html: Pages
+    # clean-URL serving maps /wiki/doku.php -> wiki/doku.php.html.
+    _all = set(dests.values())
+    _dirs = {d for r in _all for d in
+             (r.rsplit("/", i)[0] for i in range(1, r.count("/") + 1))}
+    for _k, _r in list(dests.items()):
+        if _r in _dirs and not _r.endswith("/index.html"):
+            dests[_k] = _r + ".html"
+            print(f"  note: {_r} is also a directory; stored as {_r}.html")
     route_keys = set(route_map)
 
     # ---- content-path redirects seen during the crawl -------------------

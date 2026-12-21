@@ -1,0 +1,141 @@
+domain: fable2mod.com
+origin: http://fable2mod.com
+github_org: wetnun
+staging: true                 # noindex while testing; set false for the cutover build
+repo_name: fable2mod            # GitHub repo + Pages project name
+
+seeds:
+  - /
+  - /wiki/
+  - /forums/
+
+# Optional: SQL to run against the DB dump to list every content URL, then
+#   archiver crawl fable2mod.com --seed-file urls.txt
+# e.g. "SELECT CONCAT('/?id=', id) FROM content WHERE published = 1"
+url_enumeration: []
+
+crawl:
+  error_body_markers:      # UNB forum has a dead DB: HTTP 200 with a short error body; never archive it
+    - "UNB Error"
+    - "Cannot connect to database"
+    - "Couldn't connect to database"
+    - "Could not connect to database"
+    - "Error establishing a database connection"
+    - "MySQL server has gone away"
+  delay_ms: 750
+  max_pages: 30000
+  max_per_signature: 20000   # this forum genuinely has 1000s of threads/attachments; 3000 truncated real content
+  drop_query_params:
+    - PHPSESSID
+    - sid
+    - s
+    - sort
+    - order
+    - start_from
+    - view
+    - mode
+    - st
+    - sk
+    - hilit
+    - private          # FUDforum ?t=getfile&id=N vs &id=N&private=0 are the same file
+    - g2_return        # Gallery2 "return to" URL - causes combinatorial duplicate pages
+    - g2_GALLERYSID
+  exclude_paths:
+    # --- DokuWiki (/wiki/doku.php) ---
+    - "*do=login*"
+    - "*do=register*"
+    - "*do=edit*"
+    - "*do=draft*"
+    - "*do=media*"
+    - "*do=diff*"
+    - "*do=revisions*"
+    - "*do=recent*"
+    - "*do=index*"
+    - "*do=backlink*"
+    - "*do=profile*"
+    - "*do=subscribe*"
+    - "*do=resendpwd*"
+    - "*do=export_*"
+    - "*sectok=*"
+    - "*action=edit*"
+    - "*action=history*"
+    - "*action=raw*"
+    - "*Special:*"
+    - "*&oldid=*"
+    - "*?oldid=*"
+    - "*printable=yes*"
+    - "*view=print*"
+    - "*/lib/exe/indexer.php*"    # DokuWiki fulltext-index AJAX endpoint; cache-busted -> infinite unique URLs
+    - "*/lib/exe/ajax.php*"
+    - "*/lib/exe/opensearch.php*"
+    # --- FUDforum-style /forum/index.php?t=... ---
+    - "*t=error*"        # generic error page; each hit's own links spawn more error hits (crawl trap, confirmed)
+    - "*t=selmsg*"        # "jump to date" - combinatorial date x forum listing, no real content
+    - "*t=showposts*"     # per-user post listing - duplicates thread content
+    - "*t=finduser*"
+    - "*t=tree*"          # duplicate flat-tree view of a thread we already get via t=msg
+    - "*goto=*"          # permalink redirectors -> bounce to a t=msg page we already crawl
+    - "*t=post*"
+    - "*t=search*"
+    - "*t=rss*"
+    - "*t=usrinfo*"
+    - "*t=getlastpost*"
+    - "*t=report*"
+    - "*t=up&*"
+    - "*t=down&*"
+    - "*t=ppost*"         # permalink-in-context-of-another-post; redundant with t=msg
+    - "*t=actions*"       # activity log, re-rendered fresh (cache-busted via rand=) every request
+    - "*t=online_today*"  # "who's online now" - inherently unarchivable, also rand= cache-busted
+    - "*mode=quote*"
+    - "*mode=reply*"
+    - "*mode=email*"
+    - "*sendmail*"
+    - "*feed.php*"        # RSS/Atom - redundant with the HTML thread view
+    - "*/pdf.php*"        # FUDforum PDF export of a thread - duplicate of t=msg content, bulky
+    - "*/ucp.php*"
+    - "*/posting.php*"
+    - "*/memberlist.php*"
+    # --- Gallery2: only follow the actual photo/album view, not every action ---
+    - "*g2_view=core.UserAdmin*"
+    - "*g2_view=core.UserLogin*"
+    - "*g2_view=core.Register*"
+    - "*g2_view=search.*"
+    - "*g2_view=rss.*"
+    - "*g2_view=comment.*"
+    - "*g2_view=exif.*"
+    - "*g2_controller=*"
+    # --- generic auth ---
+    - "*/login*"
+    - "*/logout*"
+    - "*/register*"
+    - "*/subscribe*"
+    - "*slideshow*"
+
+rewrite:
+  https_internal: true
+  keep_external_http: true
+  neutralize_forms: true
+
+# Binary assets (images, ZIP/exe downloads, docs) are offloaded to Cloudflare R2
+# instead of bloating the git repo. Create the bucket and point this custom
+# domain at it during Cloudflare setup; if you use the r2.dev URL instead, put
+# that here and re-run `archiver build`.
+r2:
+  bucket: old-sites             # ONE shared bucket for all sites
+  key_prefix: fable2mod.com   # per-site prefix inside the shared bucket
+  public_base: https://pub-55b43e9b8d624769bc634e7f87252764.r2.dev   # r2.dev TEST url; swap for assets.fable2mod.com at cutover
+  getfile_mode: redirect        # 302 to R2 for ?t=getfile downloads; "proxy" to keep the URL bar
+
+lfs_patterns:
+  - "*.zip"
+  - "*.7z"
+  - "*.rar"
+  - "*.gz"
+  - "*.bz2"
+  - "*.exe"
+  - "*.msi"
+  - "*.bin"
+  - "*.iso"
+  - "*.pdf"
+
+redirects: []
