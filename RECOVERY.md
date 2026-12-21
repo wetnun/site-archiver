@@ -361,3 +361,18 @@ whether to exclude the shape or raise its cap. Don't assume a trip means junk.
   git@github.com:wetnun/fable3mod.git; NOT pushed yet. Still TODO: push, create Pages project (Git
   connect, output dir `public`), copy DNS Linode -> Cloudflare (tools/dns_migrate.py), R2 custom domain
   or reuse `assets.fabletlcmod.com`?, then rebuild with staging:false + final public_base, attach domains.
+
+## fable3mod.com - LIVE (2026-12-21)
+- Cutover done: NS at registry = arch/etta.ns.cloudflare.com; Pages project `fable3mod` (repo wetnun/fable3mod,
+  output `public`, no build cmd) has custom domains fable3mod.com + www.fable3mod.com.
+- R2: shared bucket `old-sites`, prefix `fable3mod.com/`, custom domain `assets.fable3mod.com`
+  (each site gets its OWN assets.<domain>; R2 limit is 100 custom domains/bucket).
+- Config: `staging: false`, `public_base: https://assets.fable3mod.com`. Deployed commit e1fa48a.
+- Live check (600 random archived URLs on apex and www): all 200/302, 302s go to assets.fable3mod.com,
+  0 html size mismatches, unknown path -> 404, no noindex header.
+- Known: local/ISP resolvers may keep serving the old Linode IP for assets.* up to the old TTL
+  (shows as SEC_E_UNTRUSTED_ROOT / self-signed); public 8.8.8.8/9.9.9.9 are correct. Test with --resolve.
+- git fetch/push over ssh needs a password in WSL: the user pushes; never run git network cmds.
+- Per-site checklist for the next site: yaml -> sample crawl -> full crawl (--retry-errors) -> build -> verify ->
+  upload-assets -> publish -> user pushes -> Pages project -> dns_migrate -> user flips NS -> delete imported
+  A @/www, attach Pages domains -> R2 assets.<domain> -> rebuild staging:false -> push -> livecheck.
