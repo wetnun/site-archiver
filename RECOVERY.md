@@ -383,3 +383,8 @@ whether to exclude the shape or raise its cap. Don't assume a trip means junk.
 - Tooling: emit_repo parks a file at <name>.html when the same path is also a directory (doku.php vs doku.php/Welcome); verify accepts it.
 - Forum crawl BLOCKED: origin MariaDB (shared host) keeps failing ("UNB Error: Cannot connect to database", HTTP 200, 78 bytes; marker "UNB Error" => 503, not archived). Cause: AI scrapers ignoring robots.txt overloading the host. User moved fable2mod DNS to Cloudflare (proxied, Bot Fight Mode) and watches load/fail2ban. USER WILL TELL ME when to crawl. Then: `archiver crawl fable2mod.com --retry-errors --limit 300`, inspect signatures (exclude req=derefer), full crawl (delay_ms 1500, sequential), build, verify, upload-assets, publish.
 - Origin is now behind Cloudflare proxy: if crawling hits CF bot protection, test with a UA/the user may need an allow rule; do not bypass challenges.
+
+### fable2mod crawl state (2026-12-22)
+- Forum partly archived (thread pages mostly ok). Post permalinks /forums/post/N are excluded and generated at build (`permalinks:` in the yaml).
+- UNB has per-IP flood protection ("flood protection active", HTTP 200) - now a soft-error marker. Behind Cloudflare proxy the origin sees CF IPs unless mod_remoteip is set.
+- Resume: `archiver crawl fable2mod.com --retry-errors`, then build, verify, upload-assets, publish. dist/fable2mod.com currently holds a partial, uncommitted build: rebuild before publishing.

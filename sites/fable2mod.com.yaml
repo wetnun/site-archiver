@@ -17,6 +17,7 @@ url_enumeration: []
 crawl:
   error_body_markers:      # UNB forum has a dead DB: HTTP 200 with a short error body; never archive it
     - "UNB Error"
+    - "flood protection active"   # UNB per-IP throttle, served as HTTP 200
     - "Cannot connect to database"
     - "Couldn't connect to database"
     - "Could not connect to database"
