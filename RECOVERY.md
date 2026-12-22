@@ -376,3 +376,10 @@ whether to exclude the shape or raise its cap. Don't assume a trip means junk.
 - Per-site checklist for the next site: yaml -> sample crawl -> full crawl (--retry-errors) -> build -> verify ->
   upload-assets -> publish -> user pushes -> Pages project -> dns_migrate -> user flips NS -> delete imported
   A @/www, attach Pages domains -> R2 assets.<domain> -> rebuild staging:false -> push -> livecheck.
+
+## fable2mod.com - IN PROGRESS (2026-12-21)
+- Stack: static home page, DokuWiki /wiki/ (path-style /wiki/doku.php/Page), UNB forum /forums/ (URLs like forum/9;, post/784;, user/1;; session id param `unb476sess` is dropped).
+- Built + verified + 34 R2 assets uploaded (prefix fable2mod.com, r2.dev test URL). Site repo dist/fable2mod.com commit 86a6fc2 (origin wetnun/fable2mod, NOT pushed, built WITHOUT forum).
+- Tooling: emit_repo parks a file at <name>.html when the same path is also a directory (doku.php vs doku.php/Welcome); verify accepts it.
+- Forum crawl BLOCKED: origin MariaDB (shared host) keeps failing ("UNB Error: Cannot connect to database", HTTP 200, 78 bytes; marker "UNB Error" => 503, not archived). Cause: AI scrapers ignoring robots.txt overloading the host. User moved fable2mod DNS to Cloudflare (proxied, Bot Fight Mode) and watches load/fail2ban. USER WILL TELL ME when to crawl. Then: `archiver crawl fable2mod.com --retry-errors --limit 300`, inspect signatures (exclude req=derefer), full crawl (delay_ms 1500, sequential), build, verify, upload-assets, publish.
+- Origin is now behind Cloudflare proxy: if crawling hits CF bot protection, test with a UA/the user may need an allow rule; do not bypass challenges.

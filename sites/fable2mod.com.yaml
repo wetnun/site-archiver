@@ -22,11 +22,12 @@ crawl:
     - "Could not connect to database"
     - "Error establishing a database connection"
     - "MySQL server has gone away"
-  delay_ms: 750
+  delay_ms: 1500             # gentle: shared MariaDB host was flaky
   max_pages: 30000
   max_per_signature: 20000   # this forum genuinely has 1000s of threads/attachments; 3000 truncated real content
   drop_query_params:
     - PHPSESSID
+    - unb476sess       # UNB forum session id appended to every link when no cookie
     - sid
     - s
     - sort
@@ -41,6 +42,13 @@ crawl:
     - g2_return        # Gallery2 "return to" URL - causes combinatorial duplicate pages
     - g2_GALLERYSID
   exclude_paths:
+    # --- UNB (Unclassified NewsBoard) /forums/ ---
+    - "*search;*"
+    - "*req=rss*"
+    - "*req=search*"
+    - "*/login;*"
+    - "*/register;*"
+    - "*/logout;*"
     # --- DokuWiki (/wiki/doku.php) ---
     - "*do=login*"
     - "*do=register*"
