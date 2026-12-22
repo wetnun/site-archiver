@@ -104,6 +104,10 @@ class SiteConfig:
         "*.iso", "*.dll",
     ])
     redirects: list[Redirect] = dataclasses.field(default_factory=list)
+    # Permalinks that only re-serve part of another page (e.g. forum post URLs).
+    # Not crawled (exclude them); generated at build time as 200 rewrites.
+    # keys: url (with {id}), page_prefix, anchor (regex with one group = id)
+    permalinks: dict = dataclasses.field(default_factory=dict)
 
     @property
     def origin_host(self) -> str:

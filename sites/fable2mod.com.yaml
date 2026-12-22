@@ -46,6 +46,10 @@ crawl:
     - "*search;*"
     - "*req=rss*"
     - "*req=search*"
+    - "*req=derefer*"        # external-link redirector
+    - "*req=veriword*"       # captcha image
+    - "*;action=*"           # user email / action forms
+    - "*/forums/post/*"      # post permalinks: generated at build (see permalinks)
     - "*/login;*"
     - "*/register;*"
     - "*/logout;*"
@@ -147,3 +151,8 @@ lfs_patterns:
   - "*.pdf"
 
 redirects: []
+
+permalinks:
+  url: /forums/post/{id}
+  page_prefix: /forums/thread/
+  anchor: 'id="p(\d+)"'

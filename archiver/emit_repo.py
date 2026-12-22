@@ -210,6 +210,9 @@ def build(cfg: SiteConfig, work_dir: Path, out_dir: Path, log=print) -> dict:
         html_rewrites.append((p, clean, 200))
         clean_targets.add(clean)
 
+    if cfg.permalinks:
+        html_rewrites += _permalink_rewrites(cfg, ok, dests, store, log)
+
     dir_redirects = (
         _asset_dir_redirects(cfg, kept_url_paths | clean_targets, ok, log) if r2_on else []
     )
@@ -442,3 +445,27 @@ def _write_meta(cfg, out_dir, work_dir, route_map, asset_map, r2_manifest,
     for tok, val in repl.items():
         readme = readme.replace(tok, val)
     (out_dir / "README.md").write_text(readme, encoding="utf-8")
+
+
+def _permalink_rewrites(cfg, ok, dests, store, log) -> list[tuple[str, str, int]]:
+    """200 rewrites for permalinks, derived from anchors in the archived pages."""
+    tmpl = cfg.permalinks["url"]
+    prefix = cfg.permalinks["page_prefix"]
+    anchor = re.compile(cfg.permalinks["anchor"])
+    pages = []
+    for k, v in ok.items():
+        u = urlsplit(v["url"])
+        if k not in dests or u.query or ";" in u.path or not u.path.startswith(prefix):
+            continue
+        # order 11 < 11,2 < 11,10 so the first page showing an id wins
+        order = [int(n) for n in re.findall(r"\d+", u.path[len(prefix):])]
+        pages.append((order, u.path, v))
+    have = {urlsplit(v["url"]).path for k, v in ok.items() if k in dests}
+    out: dict[str, str] = {}
+    for _, path, v in sorted(pages, key=lambda t: t[0]):
+        for ident in anchor.findall(store.get(v["sha256"]).decode("utf-8", "replace")):
+            src = tmpl.format(id=ident)
+            if src not in have:
+                out.setdefault(src, path)
+    log(f"  permalinks: {len(out)} rewrites from {len(pages)} pages")
+    return [(src, dst, 200) for src, dst in out.items()]
