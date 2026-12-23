@@ -399,3 +399,8 @@ whether to exclude the shape or raise its cap. Don't assume a trip means junk.
 - Pages project fable2mod, deployed e158c8a; assets.fable2mod.com active. Live check on apex and www: 399 URLs all 200/302, CSS types correct.
 - Bot Fight Mode on the zone injects a cdn-cgi script into live pages (not present in the repo).
 - Done so far: fabletlcmod.com, fable3mod.com, fable2mod.com.
+
+## mcguild.com - built without forum, forum decision pending (2026-12-23)
+- Home + DokuWiki built, committed in dist/mcguild.com (650f6dc, r2.dev test URL, staging on), not pushed.
+- Forum is FUDforum 3.0.9 and spam-flooded: index reports 1,000,364 messages / 894,851 topics / 390,839 users. Do NOT full-crawl until spam is removed from the DB (or the forum is dropped). It also returns HTTP 500 again after a few requests.
+- work/mcguild.com now holds a partial forum crawl: remove forum records (or crawl --fresh) before any rebuild.
