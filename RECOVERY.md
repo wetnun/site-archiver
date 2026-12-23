@@ -394,3 +394,8 @@ whether to exclude the shape or raise its cap. Don't assume a trip means junk.
 - Tooling fixes: <base href> honored in rewriter; rewrite.unwrap_redirector (UNB req=derefer); permalinks for /forums/post/N; *.css.php / *.js.php content types.
 - Remaining expected 404s: search, user email forms, wiki feed/indexer/opensearch.
 - Next: user pushes, creates Pages project fable2mod; cutover = delete proxied A records, attach Pages domains + assets.fable2mod.com, set staging false + public_base, rebuild, publish.
+
+## fable2mod.com - LIVE (2026-12-23)
+- Pages project fable2mod, deployed e158c8a; assets.fable2mod.com active. Live check on apex and www: 399 URLs all 200/302, CSS types correct.
+- Bot Fight Mode on the zone injects a cdn-cgi script into live pages (not present in the repo).
+- Done so far: fabletlcmod.com, fable3mod.com, fable2mod.com.
