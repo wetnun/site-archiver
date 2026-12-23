@@ -15,6 +15,8 @@ seeds:
 url_enumeration: []
 
 crawl:
+  connect_ip: 45.79.107.216   # direct to origin: Cloudflare injects scripts into proxied pages
+  timeout_s: 90               # forum pages take 25-45s
   error_body_markers:      # UNB forum has a dead DB: HTTP 200 with a short error body; never archive it
     - "UNB Error"
     - "flood protection active"   # UNB per-IP throttle, served as HTTP 200
@@ -128,6 +130,7 @@ rewrite:
   https_internal: true
   keep_external_http: true
   neutralize_forms: true
+  unwrap_redirector: {match: {req: derefer}, param: url}
 
 # Binary assets (images, ZIP/exe downloads, docs) are offloaded to Cloudflare R2
 # instead of bloating the git repo. Create the bucket and point this custom

@@ -11,6 +11,8 @@ from __future__ import annotations
 import html
 import re
 
+from urllib.parse import parse_qsl, urlsplit
+
 from . import urls
 from .config import SiteConfig
 
@@ -50,6 +52,13 @@ def _make_mapper(
         absu = urls.absolutize(page_url, r)
         if not urls.is_internal(absu, origin_host):
             return raw  # external: leave exactly as authored
+        unwrap = cfg.rewrite.unwrap_redirector
+        if unwrap:
+            q = dict(parse_qsl(urlsplit(absu).query))
+            target = q.get(unwrap["param"], "")
+            if target.lower().startswith(("http://", "https://")) and all(
+                    q.get(k) == v for k, v in unwrap["match"].items()):
+                return target
         key = urls.route_key_path(absu, drop)
         if key in asset_map:
             return asset_map[key]  # binary offloaded to R2 -> absolute R2 URL
@@ -127,6 +136,10 @@ def rewrite_html(
     cfg: SiteConfig,
     asset_map: dict[str, str] | None = None,
 ) -> str:
+    # relative links resolve against <base href> when the page declares one
+    bm = re.search(r'<base\b[^>]*?\shref\s*=\s*["\']([^"\']+)', text, re.I)
+    if bm:
+        page_url = urls.absolutize(page_url, html.unescape(bm.group(1)))
     m = _make_mapper(page_url, route_keys, cfg, asset_map)
     text = _sub_attr(text, m)
     text = _sub_srcset(text, m)

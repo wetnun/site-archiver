@@ -46,6 +46,24 @@ def _soft_error(status: int, body: bytes, markers: list[str]) -> bool:
     return any(m in text for m in markers)
 
 
+class _PinnedTransport(httpx.HTTPTransport):
+    """Send plain-http requests for the origin host to a fixed IP."""
+
+    def __init__(self, host: str, ip: str):
+        super().__init__()
+        self.hosts, self.ip = {host, "www." + host}, ip
+
+    def handle_request(self, request):
+        if request.url.scheme == "http" and request.url.host in self.hosts:
+            # a copy, so the recorded URL keeps the hostname
+            request = httpx.Request(
+                request.method, request.url.copy_with(host=self.ip),
+                headers=request.headers, stream=request.stream,
+                extensions=request.extensions,
+            )
+        return super().handle_request(request)
+
+
 def css_links(css: str, base: str) -> list[str]:
     """url(...) and @import targets in CSS text (stylesheets, <style>, style="")."""
     out: list[str] = []
@@ -195,8 +213,11 @@ def run(
         man_path.write_text(json.dumps(manifest, indent=1), encoding="utf-8")
         fr_path.write_text(json.dumps(list(frontier)), encoding="utf-8")
 
+    transport = (_PinnedTransport(cfg.origin_host, cfg.crawl.connect_ip)
+                 if cfg.crawl.connect_ip else None)
     with httpx.Client(
-        follow_redirects=True, headers=headers, timeout=cfg.crawl.timeout_s
+        follow_redirects=True, headers=headers, timeout=cfg.crawl.timeout_s,
+        transport=transport,
     ) as client:
         while frontier:
             raw_url = frontier.popleft()

@@ -388,3 +388,9 @@ whether to exclude the shape or raise its cap. Don't assume a trip means junk.
 - Forum partly archived (thread pages mostly ok). Post permalinks /forums/post/N are excluded and generated at build (`permalinks:` in the yaml).
 - UNB has per-IP flood protection ("flood protection active", HTTP 200) - now a soft-error marker. Behind Cloudflare proxy the origin sees CF IPs unless mod_remoteip is set.
 - Resume: `archiver crawl fable2mod.com --retry-errors`, then build, verify, upload-assets, publish. dist/fable2mod.com currently holds a partial, uncommitted build: rebuild before publishing.
+
+### fable2mod forum done (2026-12-23)
+- Full crawl direct to origin (crawl.connect_ip 45.79.107.216; Apache vhost allows only Cloudflare IPs + ours): 245 ok, 3 expected 404. Never crawl an origin through the Cloudflare proxy: it injects cdn-cgi scripts.
+- Tooling fixes: <base href> honored in rewriter; rewrite.unwrap_redirector (UNB req=derefer); permalinks for /forums/post/N; *.css.php / *.js.php content types.
+- Remaining expected 404s: search, user email forms, wiki feed/indexer/opensearch.
+- Next: user pushes, creates Pages project fable2mod; cutover = delete proxied A records, attach Pages domains + assets.fable2mod.com, set staging false + public_base, rebuild, publish.

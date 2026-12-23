@@ -12,6 +12,9 @@ import yaml
 class CrawlCfg:
     delay_ms: int = 750
     concurrency: int = 2          # reserved; the v1 crawler is sequential
+    # Connect to this IP (Host header unchanged) instead of resolving the origin;
+    # use to bypass a CDN in front of an http:// origin, which may alter pages.
+    connect_ip: str = ""
     max_pages: int = 50000
     max_per_signature: int = 3000  # circuit breaker: cap fetches per (path + param-NAMES) shape
     timeout_s: int = 30
@@ -41,6 +44,9 @@ class RewriteCfg:
     https_internal: bool = True
     keep_external_http: bool = True
     neutralize_forms: bool = True
+    # external-link redirectors to skip: links whose query contains every
+    # key=value in "match" are replaced by the URL in parameter "param"
+    unwrap_redirector: dict = dataclasses.field(default_factory=dict)
 
 
 @dataclasses.dataclass

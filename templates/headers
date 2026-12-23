@@ -5,6 +5,14 @@
 /*.phtml
   Content-Type: text/html; charset=utf-8
 
+# stylesheets/scripts served by PHP (e.g. UNB's common.css.php)
+/*.css.php
+  ! Content-Type
+  Content-Type: text/css; charset=utf-8
+/*.js.php
+  ! Content-Type
+  Content-Type: application/javascript; charset=utf-8
+
 /downloads/*
   Cache-Control: public, max-age=31536000, immutable
 
