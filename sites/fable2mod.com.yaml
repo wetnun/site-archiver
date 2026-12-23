@@ -1,7 +1,7 @@
 domain: fable2mod.com
 origin: http://fable2mod.com
 github_org: wetnun
-staging: true                 # noindex while testing; set false for the cutover build
+staging: false                # live cutover build
 repo_name: fable2mod            # GitHub repo + Pages project name
 
 seeds:
@@ -139,7 +139,7 @@ rewrite:
 r2:
   bucket: old-sites             # ONE shared bucket for all sites
   key_prefix: fable2mod.com   # per-site prefix inside the shared bucket
-  public_base: https://pub-55b43e9b8d624769bc634e7f87252764.r2.dev   # r2.dev TEST url; swap for assets.fable2mod.com at cutover
+  public_base: https://assets.fable2mod.com   # custom R2 domain (shared bucket old-sites, prefix fable2mod.com)
   getfile_mode: redirect        # 302 to R2 for ?t=getfile downloads; "proxy" to keep the URL bar
 
 lfs_patterns:
