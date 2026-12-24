@@ -2,7 +2,7 @@ domain: wetnun.net
 origin: http://wetnun.net
 github_org: wetnun
 staging: false               # live cutover build
-repo_name: wetnun-net        # GitHub repo + Pages project name (not "wetnun": that repo name is a GitHub profile repo)
+repo_name: wetnun            # GitHub repo + Pages project name
 
 # The nav bar is onclick= divs rather than links, so every section is seeded.
 seeds:

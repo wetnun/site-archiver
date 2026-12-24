@@ -405,7 +405,7 @@ whether to exclude the shape or raise its cap. Don't assume a trip means junk.
 - At retirement: DNS already on Cloudflare, proxied to the old server (`@`, `www`, wildcard `*`); MX/SPF point to Fastmail and must stay. Turning it off (web records, Apache vhost) is the user's step.
 - Leftovers, not deleted: work/mcguild.com, dist/mcguild.com (650f6dc, never pushed), R2 objects under `mcguild.com/` in `old-sites`, sites/mcguild.com.yaml.
 
-## wetnun.net - built, awaiting GitHub repo + Pages project (2026-12-23)
+## wetnun.net - cutover build ready (2026-12-23); repo and Pages project are both "wetnun" (not wetnun-net). Waiting: user push, DNS, custom domains, live check.
 - Origin is 45.79.107.216 (crawl.connect_ip). 173.203.211.105 (older Apache) also serves a copy but is NOT the real one.
 - dist/wetnun.net committed, not pushed; repo/Pages name wetnun-net; r2.dev test URL, staging on. 5 R2 assets uploaded.
 - Next: user pushes, creates Pages project; then assets.wetnun.net, staging false, rebuild, push, live check.
