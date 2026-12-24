@@ -1,0 +1,68 @@
+==================================================================
+https://keybase.io/wetnun
+--------------------------------------------------------------------
+
+I hereby claim:
+
+  * I am an admin of http://wetnun.net
+  * I am wetnun (https://keybase.io/wetnun) on keybase.
+  * I have a public key with fingerprint B401 9990 DA05 6854 764F  F8CE 38F8 486F 13D0 73DF
+
+To claim this, I am signing this object:
+
+{
+    "body": {
+        "key": {
+            "fingerprint": "b4019990da056854764ff8ce38f8486f13d073df",
+            "host": "keybase.io",
+            "key_id": "38f8486f13d073df",
+            "kid": "010110a37b41a21391b0ea2cfb104a50224125a67eef45766a350bb951a66aefd2e40a",
+            "uid": "aea68379abaf1acf56b6d6a1ce30c100",
+            "username": "wetnun"
+        },
+        "service": {
+            "hostname": "wetnun.net",
+            "protocol": "http:"
+        },
+        "type": "web_service_binding",
+        "version": 1
+    },
+    "ctime": 1421433196,
+    "expire_in": 157680000,
+    "prev": "cc41b17d4614b84a9184d927b05aebd81e18686377d4cab4e3b6ee8d97dd80a7",
+    "seqno": 3,
+    "tag": "signature"
+}
+
+with the aforementioned key, yielding the PGP signature:
+
+-----BEGIN PGP MESSAGE-----
+Version: Keybase OpenPGP v2.0.1
+Comment: https://keybase.io/crypto
+
+yMIXAnicbVJdSBRRFF5rTVuzrPChiMoJoszq3p07d2Z2hcoe6iGMtCglWO6duaPj
+6uw2O66mSNEPZD9K9ANpRkKJWykZQUUZ9qsRPaRRLxZRWG0FRhFBWHTH6iHovtx7
+vvN93z3ncO5mTvT4Us4OVX67//xVMOXhrfxqz8ZrJZX1Ao3o24VAvRBm45dhWmXM
+jtqm5QgBgSIAVVUFOgESViQkY2QYisZExVCQgg0o6kAWdUPIE8ojMVfBbSiJsWVm
+hGM8CJk6R//DD48nAAQQAiLKFEHih6IKKWDErxkUAkQk4Pcj6JcIlhkzkCRjTEQJ
+UKpKkPA3M3Q/Q4Bwu+pxO8IIVkRZJZQYkGiGhCnWMYG8YqBBAFxijNkWqWKcXcMc
+q9oSGvIEjsVNjbkDcPv4J7/MYg7XRe2IE9EilRwvd5xowJU526O/eTT0xyFETUvn
+I+SCOLNjZsQSApAzNcd0LSHyQySKUMV5AquNmjYLmS6Dd6YAftxvWJxbahqCFMo6
+whBRBREVKkhX/TIFEmFUVyCDClawKHOKRihiIsWMKboq67oCiCy4PW2zIkJA5GWS
+Mm4ZM8ss4lTbTGi43bfV60nxeSalTnCXwOObnPV3NV61pf2cX0PsqjcjFyuPOeX5
+/SNZWnJFBvF+KOhKnCTB3IyDz1ZmFrcV7Xi7ryd1Qf+ZwnBL1+vePY1jOWO72jd4
+aisGPwa3tFY9is99UjW8rjSpTi3xpC998SIRzglNberc2OYIZm9W0x31RPvT1Y9P
+19QP7M2ZVrh49/Hc5u5L2a3Le6bslsfmiL2DRnzg1JdzHzt2Bk8cngVnNhYHig5d
+LdKme6/33PONQtp588C8GD6+Na22YLDATmv5UVzRVgaHU24cAesTsrdx8ZrmxGWc
+XHu+7qv86crsouSm/NySl+z9hUUdo/kzLhzNXveubn/e5l2ruoZGbW1zd3rf59Il
+DxZ+7/sFT1Ilpw==
+=KRjd
+-----END PGP MESSAGE-----
+
+And finally, I am proving ownership of this host by posting or
+appending to this document.
+
+View my publicly-auditable identity here: https://keybase.io/wetnun
+
+==================================================================
+
