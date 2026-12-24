@@ -1,0 +1,52 @@
+domain: troop80alumni.org
+origin: http://troop80alumni.org
+github_org: wetnun
+staging: false               # live cutover build
+repo_name: troop80alumni     # GitHub repo + Pages project name
+
+# WordPress 4.9, pretty permalinks, no posts since 2011.
+# Crawl with --seed-file sites/troop80alumni.org.seeds.txt (unlinked images).
+seeds:
+  - /
+  - /about/
+  - /feed/
+
+crawl:
+  connect_ip: 45.79.107.216    # this site's server, bypassing DNS and Cloudflare
+  timeout_s: 90
+  delay_ms: 1000
+  max_pages: 3000
+  drop_query_params:
+    - PHPSESSID
+    - ver                      # asset cache-buster
+  exclude_paths:
+    - "*wp-login.php*"
+    - "*wp-admin*"
+    - "*xmlrpc.php*"
+    - "*/wp-json/*"
+    - "*wp-comments-post*"
+    - "*?p=*"                  # shortlinks: redirect to the pretty URL
+    - "*replytocom=*"
+
+r2:
+  bucket: old-sites
+  key_prefix: troop80alumni.org
+  public_base: https://assets.troop80alumni.org
+  getfile_mode: redirect
+
+redirects: []
+
+# Things that need the PHP server: logging in, commenting, search.
+html_replacements:
+  - pattern: '<link[^>]*(?:/wp-json/|xmlrpc\.php|wlwmanifest|rel=.shortlink.)[^>]*>\s*'
+    replace: ''
+  - pattern: '<div class="reply"><a[^>]*comment-reply-login[^>]*>Log in to Reply</a></div>'
+    replace: ''
+  - pattern: '(?s)<h3 id="respond">.*?to post a comment\.</p>'
+    replace: ''
+  - pattern: '<li><a href="[^"]*wp-login\.php[^"]*">Log in</a></li>'
+    replace: ''
+  - pattern: '(?s)<li><h2>Search</h2>.*?</li>'
+    replace: ''
+  - pattern: ' id="today"'       # the calendar would mark the crawl date forever
+    replace: ''

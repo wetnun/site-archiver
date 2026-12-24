@@ -29,6 +29,7 @@ from .store import RawStore
 
 _TPL = Path(__file__).resolve().parent.parent / "templates"
 _HTML_EXT = (".html", ".htm", ".php", ".phtml")
+_FEED_TYPES = ("application/rss+xml", "application/atom+xml")
 
 
 def _is_htmlish(content_type: str, data: bytes) -> bool:
@@ -151,6 +152,7 @@ def build(cfg: SiteConfig, work_dir: Path, out_dir: Path, log=print) -> dict:
     # ---- write kept files ---------------------------------------------------
     written = 0
     replaced = [0] * len(cfg.html_replacements)
+    feeds: dict[str, str] = {}            # URL path -> content type
     for k, v in ok.items():
         if k not in dests:
             continue
@@ -159,7 +161,19 @@ def build(cfg: SiteConfig, work_dir: Path, out_dir: Path, log=print) -> dict:
         dest.parent.mkdir(parents=True, exist_ok=True)
         data = store.get(v["sha256"])
         ct = v.get("content_type", "")
-        if _is_htmlish(ct, data) or rel.lower().endswith(_HTML_EXT):
+        if ct in _FEED_TYPES:
+            # feeds need absolute links, so only upgrade the site's own to https
+            text, _ = _decode(data)
+            if cfg.rewrite.https_internal:
+                text = re.sub(
+                    r"http://(?=(?:www\.)?" + re.escape(cfg.origin_host) + ")",
+                    "https://", text,
+                )
+            dest.write_text(text, encoding="utf-8", newline="")
+            # /feed/ is stored as feed/index.html, so name the type in _headers
+            if rel.lower().endswith(_HTML_EXT) and not urls.has_query(v["url"], drop):
+                feeds[urlsplit(v["url"]).path] = ct
+        elif _is_htmlish(ct, data) or rel.lower().endswith(_HTML_EXT):
             text, enc = _decode(data)
             text = rewrite_html(text, v["url"], route_keys, cfg, asset_map)
             for i, r in enumerate(cfg.html_replacements):
@@ -236,7 +250,7 @@ def build(cfg: SiteConfig, work_dir: Path, out_dir: Path, log=print) -> dict:
     ]
     _write_functions(cfg, out_dir, route_map, asset_map, log, static_paths)
     _write_redirects(cfg, pub, auto_redirects + html_rewrites, dir_redirects)
-    _write_headers(cfg, pub)
+    _write_headers(cfg, pub, feeds)
     _write_404(cfg, pub)
     _write_meta(cfg, out_dir, work_dir, route_map, asset_map, r2_manifest,
                 manifest, ok, staged_bytes)
@@ -447,8 +461,13 @@ def _write_redirects(cfg, pub: Path, auto, dir_rules) -> None:
     (pub / "_redirects").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
-def _write_headers(cfg, pub: Path) -> None:
+def _write_headers(cfg, pub: Path, feeds: dict[str, str]) -> None:
     text = (_TPL / "headers").read_text(encoding="utf-8")
+    for path, ct in sorted(feeds.items()):
+        text += f"\n{path}\n  ! Content-Type\n  Content-Type: {ct}; charset=utf-8\n"
+    rules = sum(1 for line in text.splitlines() if line.startswith("/"))
+    if rules > 100:
+        print(f"  ! _headers has {rules} rules (Cloudflare Pages limit: 100)")
     if cfg.staging:
         text += "\n/*\n  X-Robots-Tag: noindex, nofollow\n"
     (pub / "_headers").write_text(text, encoding="utf-8")

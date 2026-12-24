@@ -440,3 +440,5 @@ whether to exclude the shape or raise its cap. Don't assume a trip means junk.
 
 - 2026-12-24: bible.wetnun.net live; live check passed. User moved to a paid Cloudflare plan.
 - 2026-12-24: purplefoot.com: not crawled; `archiver import` reads dist/purplefoot.com/_live (git-ignored, keep it). 75 files uploaded to R2, site committed with origin wetnun/purplefoot. Waiting on user: push, Pages project, DNS to Cloudflare (mail records!), assets.purplefoot.com on bucket, custom domains apex + www; then live check.
+
+- 2026-12-24: troop80alumni.org (WordPress on 45.79.107.216): crawled, built (feeds typed via _headers; login/comment/search controls stripped), verified, 119 images uploaded to R2, site committed with origin wetnun/troop80alumni. Waiting on user: push, Pages project, domain transfer to Cloudflare, assets.troop80alumni.org, custom domains; then live check.

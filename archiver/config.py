@@ -72,6 +72,7 @@ class R2Cfg:
         "text/html", "application/xhtml+xml", "text/css", "text/javascript",
         "application/javascript", "application/x-javascript", "text/xml", "application/xml",
         "application/json", "image/svg+xml",
+        "application/rss+xml", "application/atom+xml",
         # tiny root-level files that must be served directly, not redirected
         "text/plain", "image/x-icon", "image/vnd.microsoft.icon",
     ])
