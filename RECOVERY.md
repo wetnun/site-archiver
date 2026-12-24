@@ -422,3 +422,5 @@ whether to exclude the shape or raise its cap. Don't assume a trip means junk.
 
 ## Repo / Pages names (from the user)
 - thumpin.wetnun.net -> "thumpin"; bible.wetnun.net -> "bible".
+
+- thumpin: crawl done (14,480 x 200, ~2 GB), build verified. Pages limits _routes.json to 100 rules: build now uses "/*" plus excludes for large route sets.

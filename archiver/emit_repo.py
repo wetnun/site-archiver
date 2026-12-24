@@ -230,7 +230,11 @@ def build(cfg: SiteConfig, work_dir: Path, out_dir: Path, log=print) -> dict:
         _asset_dir_redirects(cfg, kept_url_paths | clean_targets, ok, log) if r2_on else []
     )
 
-    _write_functions(cfg, out_dir, route_map, asset_map, log)
+    static_paths = [src for src, _ in dir_redirects] + [
+        "/" + rel for rel in dests.values()
+        if not rel.startswith("_q/") and not rel.lower().endswith(_HTML_EXT)
+    ]
+    _write_functions(cfg, out_dir, route_map, asset_map, log, static_paths)
     _write_redirects(cfg, pub, auto_redirects + html_rewrites, dir_redirects)
     _write_headers(cfg, pub)
     _write_404(cfg, pub)
@@ -321,7 +325,40 @@ def _asset_dir_redirects(cfg, kept_url_paths: set[str], ok, log) -> list[tuple[s
     return rules
 
 
-def _write_functions(cfg, out_dir: Path, route_map: dict, asset_map: dict, log) -> None:
+_MAX_ROUTE_RULES = 99     # Pages: 100 include + exclude rules; one is the exclude
+
+
+def _route_rules(paths: list[str]) -> list[str]:
+    """Fit the Function's include list within the Pages limit, collapsing
+    pages under the same first path segment into one wildcard."""
+    if len(paths) <= _MAX_ROUTE_RULES:
+        return paths
+    rules = set()
+    for path in paths:
+        parts = path.strip("/").split("/")
+        rules.add(path if len(parts) == 1 else f"/{parts[0]}/*")
+    if len(rules) <= _MAX_ROUTE_RULES:
+        return sorted(rules)
+    return ["/*"]
+
+
+def _exclude_rules(static_paths: list[str], routed: list[str]) -> list[str]:
+    """With a catch-all include, keep static files away from the Function:
+    _redirects and _headers do not apply to what a Function serves, and each
+    Function request counts against the daily limit."""
+    rules = {"/_maps/*"}
+    for path in static_paths:
+        parts = path.strip("/").split("/")
+        rule = path if len(parts) == 1 else f"/{parts[0]}/*"
+        prefix = rule[:-1] if rule.endswith("/*") else None
+        if any(r == rule or (prefix and r.startswith(prefix)) for r in routed):
+            continue
+        rules.add(rule)
+    return sorted(rules)[:_MAX_ROUTE_RULES]
+
+
+def _write_functions(cfg, out_dir: Path, route_map: dict, asset_map: dict, log,
+                     static_paths: list[str]) -> None:
     if not route_map and not asset_map:
         return
     pub = out_dir / "public"
@@ -347,11 +384,13 @@ def _write_functions(cfg, out_dir: Path, route_map: dict, asset_map: dict, log) 
     )
     (fns / "[[path]].js").write_text(js, encoding="utf-8", newline="\n")
 
-    include = sorted(
+    routed = sorted(
         {key.split("?", 1)[0] or "/" for key in list(route_map) + list(q_asset_map)}
     )
+    include = _route_rules(routed)
+    exclude = _exclude_rules(static_paths, routed) if include == ["/*"] else ["/_maps/*"]
     (pub / "_routes.json").write_text(
-        json.dumps({"version": 1, "include": include, "exclude": ["/_maps/*"]}, indent=2),
+        json.dumps({"version": 1, "include": include, "exclude": exclude}, indent=2),
         encoding="utf-8",
     )
     log(
