@@ -434,3 +434,6 @@ whether to exclude the shape or raise its cap. Don't assume a trip means junk.
 - bible: origin 45.79.107.216, ?b&c&l pages (66 books, 1189 chapters, 14 languages, about 16.7k pages; Pages limit 20,000 files).
 - Crawl: archiver crawl bible.wetnun.net --seed-file sites/bible.wetnun.net.seeds.txt (resume without --fresh). Then build, verify, publish; repo/Pages "bible".
 - Route maps over 3000 entries are now split into _maps/routes/<xx>.json.
+
+- 2026-12-24: thumpin.wetnun.net is live on Cloudflare Pages; live check passed.
+- 2026-12-24: bible.wetnun.net crawled (16718 records, only 4 probe 404s), built (16975 files, sharded route map), verify and local wrangler test passed, committed in dist/bible.wetnun.net with origin wetnun/bible. Waiting on user: create repo, push, Pages project, DNS, custom domain; then live check.
