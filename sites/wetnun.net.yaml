@@ -1,7 +1,7 @@
 domain: wetnun.net
 origin: http://wetnun.net
 github_org: wetnun
-staging: true                # review build; set false at cutover
+staging: false               # live cutover build
 repo_name: wetnun-net        # GitHub repo + Pages project name (not "wetnun": that repo name is a GitHub profile repo)
 
 # The nav bar is onclick= divs rather than links, so every section is seeded.
@@ -34,7 +34,7 @@ rewrite:
 r2:
   bucket: old-sites
   key_prefix: wetnun.net
-  public_base: https://pub-55b43e9b8d624769bc634e7f87252764.r2.dev   # test URL; assets.wetnun.net at cutover
+  public_base: https://assets.wetnun.net
   getfile_mode: redirect
 
 lfs_patterns:
