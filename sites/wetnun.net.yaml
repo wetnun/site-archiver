@@ -1,0 +1,44 @@
+domain: wetnun.net
+origin: http://wetnun.net
+github_org: wetnun
+staging: true                # review build; set false at cutover
+repo_name: wetnun-net        # GitHub repo + Pages project name (not "wetnun": that repo name is a GitHub profile repo)
+
+# The nav bar is onclick= divs rather than links, so every section is seeded.
+seeds:
+  - /
+  - /?s=journal
+  - /?s=resume
+  - /?s=dvds
+  - /?s=links
+  - /voting/index.php
+  - /404.html               # the site's own error page; unknown URLs redirect here
+
+url_enumeration: []
+
+crawl:
+  connect_ip: 45.79.107.216  # this site's real server, bypassing DNS and Cloudflare
+  timeout_s: 90              # ?s=journal fetches a remote feed and can take ~30s
+  delay_ms: 1000
+  max_pages: 2000
+  max_per_signature: 500
+  drop_query_params:
+    - PHPSESSID              # NOT "s": it selects the page here (?s=journal)
+
+rewrite:
+  https_internal: true
+  keep_external_http: true
+  neutralize_forms: true
+
+r2:
+  bucket: old-sites
+  key_prefix: wetnun.net
+  public_base: https://pub-55b43e9b8d624769bc634e7f87252764.r2.dev   # test URL; assets.wetnun.net at cutover
+  getfile_mode: redirect
+
+lfs_patterns:
+  - "*.zip"
+  - "*.pdf"
+
+redirects:
+  - { from: /index.php, to: /, code: 301 }
