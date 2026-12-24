@@ -411,3 +411,7 @@ whether to exclude the shape or raise its cap. Don't assume a trip means junk.
 - Next: user pushes, creates Pages project; then assets.wetnun.net, staging false, rebuild, push, live check.
 - Cloudflare zone: keep bible.wetnun.net and thumpin.wetnun.net records (separate sites), MX/SPF (Fastmail). A wildcard record exists.
 - Next site after this: thumpin.wetnun.net (gallery), origin 173.203.211.105.
+
+## Order after wetnun.net (2026-12-23)
+1. thumpin.wetnun.net - Gallery v1 (PHP, path-style album URLs), 173.203.211.105, about 31 albums / 2,600 items (from the album list). Not crawled yet.
+2. bible.wetnun.net - user fixed its DNS; loads over http.
