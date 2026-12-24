@@ -51,3 +51,8 @@ lfs_patterns:
   - "*.pdf"
 
 redirects: []
+
+# The "Jump to" menu keeps absolute URLs in <option value=...>.
+html_replacements:
+  - pattern: '(<option[^>]*?value=")http://thumpin\.wetnun\.net/'
+    replace: '\g<1>/'
