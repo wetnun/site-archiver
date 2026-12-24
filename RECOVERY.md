@@ -426,3 +426,5 @@ whether to exclude the shape or raise its cap. Don't assume a trip means junk.
 - thumpin: crawl done (14,480 x 200, ~2 GB), build verified. Pages limits _routes.json to 100 rules: build now uses "/*" plus excludes for large route sets.
 
 - thumpin: built, assets uploaded (7,069 objects), committed in dist/thumpin.wetnun.net, not pushed. r2.dev URL, staging on. Login/slideshow/RSS links 404 (excluded).
+
+- All wetnun.net sites (wetnun.net, thumpin, bible) share assets.wetnun.net (user decision); key_prefix keeps them apart. thumpin rebuilt for it, staging off.

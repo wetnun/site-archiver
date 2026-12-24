@@ -1,7 +1,7 @@
 domain: thumpin.wetnun.net
 origin: http://thumpin.wetnun.net
 github_org: wetnun
-staging: true                # review build; set false at cutover
+staging: false               # live cutover build
 repo_name: thumpin           # GitHub repo + Pages project name
 
 # Gallery v1 (PHP): /albums.php?set_albumListPage=N, /<album>?page=N,
@@ -43,7 +43,7 @@ rewrite:
 r2:
   bucket: old-sites
   key_prefix: thumpin.wetnun.net
-  public_base: https://pub-55b43e9b8d624769bc634e7f87252764.r2.dev   # test URL; custom assets domain at cutover
+  public_base: https://assets.wetnun.net   # shared by the wetnun.net sites; separated by key_prefix
   getfile_mode: redirect
 
 lfs_patterns:
