@@ -114,6 +114,11 @@ class SiteConfig:
     # Not crawled (exclude them); generated at build time as 200 rewrites.
     # keys: url (with {id}), page_prefix, anchor (regex with one group = id)
     permalinks: dict = dataclasses.field(default_factory=dict)
+    # Edits to emitted HTML, for things the live server rendered per request.
+    # Each: {pattern: <regex>, replace: <re.sub replacement>}
+    html_replacements: list = dataclasses.field(default_factory=list)
+    # Directory (relative to the tool root) copied over public/ after a build.
+    overlay: str = ""
 
     @property
     def origin_host(self) -> str:

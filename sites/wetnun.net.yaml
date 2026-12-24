@@ -13,6 +13,7 @@ seeds:
   - /?s=links
   - /voting/index.php
   - /404.html               # the site's own error page; unknown URLs redirect here
+  - /quotes.txt             # read by overlays/wetnun.net/wetnun.js
 
 url_enumeration: []
 
@@ -42,3 +43,11 @@ lfs_patterns:
 
 redirects:
   - { from: /index.php, to: /, code: 301 }
+
+# PHP picked a random quote and timed the render; wetnun.js now does both.
+overlay: overlays/wetnun.net
+html_replacements:
+  - pattern: '(<b>Random Quote:</b> )([\s\S]*?)(\s*</span>)'
+    replace: '\g<1><span id="random-quote">\g<2></span>\g<3>'
+  - pattern: "<p class='load'>inflicted in ([0-9.]+) llama<br>heart beats.</p>"
+    replace: '<p class=''load''>inflicted in <span id="load-llamas">\g<1></span> llama<br>heart beats.</p><script src="/wetnun.js" defer></script>'

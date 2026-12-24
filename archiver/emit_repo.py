@@ -150,6 +150,7 @@ def build(cfg: SiteConfig, work_dir: Path, out_dir: Path, log=print) -> dict:
 
     # ---- write kept files ---------------------------------------------------
     written = 0
+    replaced = [0] * len(cfg.html_replacements)
     for k, v in ok.items():
         if k not in dests:
             continue
@@ -160,8 +161,12 @@ def build(cfg: SiteConfig, work_dir: Path, out_dir: Path, log=print) -> dict:
         ct = v.get("content_type", "")
         if _is_htmlish(ct, data) or rel.lower().endswith(_HTML_EXT):
             text, enc = _decode(data)
+            text = rewrite_html(text, v["url"], route_keys, cfg, asset_map)
+            for i, r in enumerate(cfg.html_replacements):
+                text, n = re.subn(r["pattern"], r["replace"], text)
+                replaced[i] += n
             dest.write_text(
-                rewrite_html(text, v["url"], route_keys, cfg, asset_map),
+                text,
                 encoding="utf-8", newline="",
             )
             v["emitted_encoding"] = enc
@@ -175,6 +180,14 @@ def build(cfg: SiteConfig, work_dir: Path, out_dir: Path, log=print) -> dict:
             dest.write_bytes(data)
         v["dest"] = rel
         written += 1
+
+    for r, n in zip(cfg.html_replacements, replaced):
+        log(f"  replacement matched {n} time(s): {r['pattern'][:50]}")
+    if cfg.overlay:
+        src = _TPL.parent / cfg.overlay
+        if not src.is_dir():
+            raise SystemExit(f"overlay directory not found: {src}")
+        shutil.copytree(src, pub, dirs_exist_ok=True)
 
     # ---- stage R2 assets --------------------------------------------------
     staged_bytes = 0
