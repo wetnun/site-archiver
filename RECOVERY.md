@@ -419,3 +419,6 @@ whether to exclude the shape or raise its cap. Don't assume a trip means junk.
 ## thumpin.wetnun.net - crawl started (2026-12-23)
 - Config sites/thumpin.wetnun.net.yaml (Gallery v1, connect_ip 173.203.211.105, 1 req/s). Resume with `archiver crawl thumpin.wetnun.net` (no --fresh).
 - Then build, verify, upload-assets, publish; repo/Pages name thumpin.
+
+## Repo / Pages names (from the user)
+- thumpin.wetnun.net -> "thumpin"; bible.wetnun.net -> "bible".
