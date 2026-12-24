@@ -1,0 +1,39 @@
+domain: bible.wetnun.net
+origin: http://bible.wetnun.net
+github_org: wetnun
+staging: false               # live build
+repo_name: bible             # GitHub repo + Pages project name
+
+# Pages are /?b=<book>&c=<chapter>&l=<language 1-14>. The language menu is
+# JavaScript, so sites/bible.wetnun.net.seeds.txt seeds every book in every
+# language:  archiver crawl bible.wetnun.net --seed-file sites/bible.wetnun.net.seeds.txt
+seeds:
+  - /
+
+url_enumeration: []
+
+crawl:
+  connect_ip: 45.79.107.216  # this site's server, bypassing DNS and Cloudflare
+  delay_ms: 750
+  max_pages: 30000
+  max_per_signature: 20000   # 1189 chapters x 14 languages
+  drop_query_params:
+    - PHPSESSID
+
+rewrite:
+  https_internal: true
+  keep_external_http: true
+  neutralize_forms: true
+
+r2:
+  bucket: old-sites
+  key_prefix: bible.wetnun.net
+  public_base: https://assets.wetnun.net   # shared by the wetnun.net sites
+  getfile_mode: redirect
+
+lfs_patterns:
+  - "*.zip"
+  - "*.pdf"
+
+redirects:
+  - { from: /index.php, to: /, code: 301 }
