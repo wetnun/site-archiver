@@ -400,7 +400,7 @@ whether to exclude the shape or raise its cap. Don't assume a trip means junk.
 - Bot Fight Mode on the zone injects a cdn-cgi script into live pages (not present in the repo).
 - Done so far: fabletlcmod.com, fable3mod.com, fable2mod.com.
 
-## mcguild.com - built without forum, forum decision pending (2026-12-23)
-- Home + DokuWiki built, committed in dist/mcguild.com (650f6dc, r2.dev test URL, staging on), not pushed.
-- Forum is FUDforum 3.0.9 and spam-flooded: index reports 1,000,364 messages / 894,851 topics / 390,839 users. Do NOT full-crawl until spam is removed from the DB (or the forum is dropped). It also returns HTTP 500 again after a few requests.
-- work/mcguild.com now holds a partial forum crawl: remove forum records (or crawl --fresh) before any rebuild.
+## mcguild.com - RETIRED, not migrating (2026-12-23)
+- User decided to turn the site off: the FUDforum is 99% spam and nothing is worth keeping. No further crawl, build or Pages project.
+- At retirement: DNS already on Cloudflare, proxied to the old server (`@`, `www`, wildcard `*`); MX/SPF point to Fastmail and must stay. Turning it off (web records, Apache vhost) is the user's step.
+- Leftovers, not deleted: work/mcguild.com, dist/mcguild.com (650f6dc, never pushed), R2 objects under `mcguild.com/` in `old-sites`, sites/mcguild.com.yaml.
