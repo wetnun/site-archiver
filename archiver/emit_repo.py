@@ -382,14 +382,14 @@ def _write_route_maps(maps: Path, route_map: dict) -> bool:
 
 def _write_functions(cfg, out_dir: Path, route_map: dict, asset_map: dict, log,
                      static_paths: list[str]) -> None:
-    if not route_map and not asset_map:
+    # only ?query asset keys need the Function; path assets use _redirects / rewrites
+    q_asset_map = {k: u for k, u in asset_map.items() if "?" in k}
+    # no ?query URLs: no Function (an empty _routes.json include list is invalid)
+    if not route_map and not q_asset_map:
         return
     pub = out_dir / "public"
     fns = out_dir / "functions"
     fns.mkdir(parents=True, exist_ok=True)
-    # only ?query asset keys need the Function; path assets use _redirects / rewrites
-    q_asset_map = {k: u for k, u in asset_map.items() if "?" in k}
-
     # lookup tables ship as static JSON and are lazy-loaded by the Function
     maps = pub / "_maps"
     maps.mkdir(parents=True, exist_ok=True)
@@ -488,6 +488,10 @@ def _write_meta(cfg, out_dir, work_dir, route_map, asset_map, r2_manifest,
             encoding="utf-8",
         )
         gitignore = "node_modules/\n.wrangler/\n.DS_Store\nThumbs.db\n"
+    if cfg.source_dir:
+        source = (_TPL.parent / cfg.source_dir).resolve()
+        if source.is_relative_to(out_dir.resolve()):
+            gitignore += f"/{source.relative_to(out_dir.resolve()).as_posix()}/\n"
     (out_dir / ".gitignore").write_text(gitignore, encoding="utf-8")
     (out_dir / "wrangler.toml").write_text(
         f'name = "{cfg.repo}"\n'

@@ -6,7 +6,7 @@ from pathlib import Path
 import click
 
 from . import crawl as _crawl
-from . import emit_repo, publish as _publish, r2 as _r2, verify as _verify
+from . import emit_repo, importdir, publish as _publish, r2 as _r2, verify as _verify
 from .config import SiteConfig
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -77,6 +77,17 @@ def crawl(domain: str, limit, fresh, seed_file, rescan, retry_errors) -> None:
     _crawl.run(cfg, w, limit=limit, fresh=fresh, rescan=rescan,
                retry_errors=retry_errors,
                seed_file=Path(seed_file) if seed_file else None, log=click.echo)
+
+
+@main.command("import")
+@click.argument("domain")
+def import_files(domain: str) -> None:
+    """Fill work/<domain>/ from the site's source_dir instead of crawling."""
+    cfg = _load(domain)
+    if not cfg.source_dir:
+        raise click.ClickException("set source_dir in the site YAML")
+    w, _ = _dirs(domain)
+    importdir.run(cfg, ROOT / cfg.source_dir, w, log=click.echo)
 
 
 @main.command()

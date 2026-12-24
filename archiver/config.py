@@ -119,6 +119,9 @@ class SiteConfig:
     html_replacements: list = dataclasses.field(default_factory=list)
     # Directory (relative to the tool root) copied over public/ after a build.
     overlay: str = ""
+    # Folder of files (relative to the tool root) for `archiver import`, used
+    # instead of crawling.
+    source_dir: str = ""
 
     @property
     def origin_host(self) -> str:

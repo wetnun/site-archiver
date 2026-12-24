@@ -437,3 +437,6 @@ whether to exclude the shape or raise its cap. Don't assume a trip means junk.
 
 - 2026-12-24: thumpin.wetnun.net is live on Cloudflare Pages; live check passed.
 - 2026-12-24: bible.wetnun.net crawled (16718 records, only 4 probe 404s), built (16975 files, sharded route map), verify and local wrangler test passed, committed in dist/bible.wetnun.net with origin wetnun/bible. Waiting on user: create repo, push, Pages project, DNS, custom domain; then live check.
+
+- 2026-12-24: bible.wetnun.net live; live check passed. User moved to a paid Cloudflare plan.
+- 2026-12-24: purplefoot.com: not crawled; `archiver import` reads dist/purplefoot.com/_live (git-ignored, keep it). 75 files uploaded to R2, site committed with origin wetnun/purplefoot. Waiting on user: push, Pages project, DNS to Cloudflare (mail records!), assets.purplefoot.com on bucket, custom domains apex + www; then live check.

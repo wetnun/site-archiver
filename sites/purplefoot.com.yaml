@@ -1,0 +1,17 @@
+domain: purplefoot.com
+origin: http://purplefoot.com
+github_org: wetnun
+staging: false               # live cutover build
+repo_name: purplefoot        # GitHub repo + Pages project name
+
+# Static files, mostly unlinked, so nothing to crawl: `archiver import` reads the
+# copies of the ones worth keeping (picked from the server logs).
+source_dir: dist/purplefoot.com/_live
+
+r2:
+  bucket: old-sites
+  key_prefix: purplefoot.com
+  public_base: https://assets.purplefoot.com
+  getfile_mode: redirect
+
+redirects: []
