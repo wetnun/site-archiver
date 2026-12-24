@@ -9,18 +9,32 @@
 
 const GETFILE_MODE = __GETFILE_MODE__;   // "redirect" | "proxy"
 const DROP = __DROP__;
+const SHARDED = __SHARDED__;   // route map split into /_maps/routes/<xx>.json
 
 let _routes = null;   // { "<canonKey>": "/_q/<snapshot>" }
 let _assets = null;   // { "<canonKey>": "https://<r2 public base>/<key>" }
 
-async function load(env, origin) {
-  if (_routes && _assets) return;
-  const [r, a] = await Promise.all([
-    env.ASSETS.fetch(new URL("/_maps/routes.json", origin)),
-    env.ASSETS.fetch(new URL("/_maps/assets.json", origin)),
-  ]);
-  _routes = r.ok ? await r.json() : {};
-  _assets = a.ok ? await a.json() : {};
+const _shards = {};
+
+async function fetchMap(env, origin, path) {
+  const r = await env.ASSETS.fetch(new URL(path, origin));
+  return r.ok ? r.json() : null;
+}
+
+// The part of the route map that would hold `key`.
+async function routesFor(env, origin, key) {
+  if (!SHARDED) {
+    if (!_routes) _routes = (await fetchMap(env, origin, "/_maps/routes.json")) || {};
+    return _routes;
+  }
+  const digest = await crypto.subtle.digest("SHA-1", new TextEncoder().encode(key));
+  const shard = new Uint8Array(digest)[0].toString(16).padStart(2, "0");
+  if (!_shards[shard]) {
+    const map = await fetchMap(env, origin, `/_maps/routes/${shard}.json`);
+    if (!map) return {};
+    _shards[shard] = map;
+  }
+  return _shards[shard];
 }
 
 function canonKey(url) {
@@ -48,10 +62,11 @@ export async function onRequest(context) {
   const key = canonKey(url);
   if (!key) return next();
 
-  await load(env, url.origin);
+  const routes = await routesFor(env, url.origin, key);
+  if (!_assets) _assets = (await fetchMap(env, url.origin, "/_maps/assets.json")) || {};
 
-  if (Object.prototype.hasOwnProperty.call(_routes, key)) {
-    const target = new URL(_routes[key], url.origin);
+  if (Object.prototype.hasOwnProperty.call(routes, key)) {
+    const target = new URL(routes[key], url.origin);
     return env.ASSETS.fetch(new Request(target, request));
   }
   if (Object.prototype.hasOwnProperty.call(_assets, key)) {

@@ -357,6 +357,29 @@ def _exclude_rules(static_paths: list[str], routed: list[str]) -> list[str]:
     return sorted(rules)[:_MAX_ROUTE_RULES]
 
 
+_SHARD_OVER = 3000        # larger route maps are split so the Function parses little
+
+
+def _write_route_maps(maps: Path, route_map: dict) -> bool:
+    """routes.json, or routes/<first byte of SHA-1(key)>.json for a big map.
+    templates/functions_router.js must pick the shard the same way."""
+    if len(route_map) <= _SHARD_OVER:
+        (maps / "routes.json").write_text(
+            json.dumps(route_map, sort_keys=True), encoding="utf-8"
+        )
+        return False
+    shards: dict[str, dict] = {}
+    for key, value in route_map.items():
+        shard = hashlib.sha1(key.encode("utf-8")).hexdigest()[:2]
+        shards.setdefault(shard, {})[key] = value
+    (maps / "routes").mkdir(exist_ok=True)
+    for shard, entries in shards.items():
+        (maps / "routes" / f"{shard}.json").write_text(
+            json.dumps(entries, sort_keys=True), encoding="utf-8"
+        )
+    return True
+
+
 def _write_functions(cfg, out_dir: Path, route_map: dict, asset_map: dict, log,
                      static_paths: list[str]) -> None:
     if not route_map and not asset_map:
@@ -370,9 +393,7 @@ def _write_functions(cfg, out_dir: Path, route_map: dict, asset_map: dict, log,
     # lookup tables ship as static JSON and are lazy-loaded by the Function
     maps = pub / "_maps"
     maps.mkdir(parents=True, exist_ok=True)
-    (maps / "routes.json").write_text(
-        json.dumps(route_map, sort_keys=True), encoding="utf-8"
-    )
+    sharded = _write_route_maps(maps, route_map)
     (maps / "assets.json").write_text(
         json.dumps(q_asset_map, sort_keys=True), encoding="utf-8"
     )
@@ -380,6 +401,7 @@ def _write_functions(cfg, out_dir: Path, route_map: dict, asset_map: dict, log,
     tpl = (_TPL / "functions_router.js").read_text(encoding="utf-8")
     js = (
         tpl.replace("__GETFILE_MODE__", json.dumps(cfg.r2.getfile_mode))
+        .replace("__SHARDED__", json.dumps(sharded))
         .replace("__DROP__", json.dumps(sorted({d.lower() for d in cfg.crawl.drop_query_params})))
     )
     (fns / "[[path]].js").write_text(js, encoding="utf-8", newline="\n")

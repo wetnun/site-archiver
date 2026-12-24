@@ -428,3 +428,9 @@ whether to exclude the shape or raise its cap. Don't assume a trip means junk.
 - thumpin: built, assets uploaded (7,069 objects), committed in dist/thumpin.wetnun.net, not pushed. r2.dev URL, staging on. Login/slideshow/RSS links 404 (excluded).
 
 - All wetnun.net sites (wetnun.net, thumpin, bible) share assets.wetnun.net (user decision); key_prefix keeps them apart. thumpin rebuilt for it, staging off.
+
+## bible.wetnun.net - crawl started (2026-12-23)
+- wetnun.net is LIVE and checked. thumpin: user finishing Pages/DNS; live check pending.
+- bible: origin 45.79.107.216, ?b&c&l pages (66 books, 1189 chapters, 14 languages, about 16.7k pages; Pages limit 20,000 files).
+- Crawl: archiver crawl bible.wetnun.net --seed-file sites/bible.wetnun.net.seeds.txt (resume without --fresh). Then build, verify, publish; repo/Pages "bible".
+- Route maps over 3000 entries are now split into _maps/routes/<xx>.json.
