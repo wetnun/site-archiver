@@ -68,6 +68,14 @@ def verify(cfg: SiteConfig, work_dir: Path, out_dir: Path, log=print) -> bool:
                 kept_assets += 1
 
     mixed: list[str] = []
+    # anything a browser loads over http from an https page (reported, not failed:
+    # old pages often embed images from long-gone hosts)
+    insecure: list[str] = []
+    sub_pat = re.compile(
+        r'<(?:img|script|iframe|embed|source)\b[^>]*?\b(?:src|srcset)\s*=\s*["\']http://'
+        r'|http:\\/\\/(?:www\.)?' + re.escape(cfg.origin_host),
+        re.I,
+    )
     pat = re.compile(
         r'(?:href|src|action)\s*=\s*["\']http://(?:www\.)?' + re.escape(cfg.origin_host),
         re.I,
@@ -81,6 +89,8 @@ def verify(cfg: SiteConfig, work_dir: Path, out_dir: Path, log=print) -> bool:
             continue
         if pat.search(t):
             mixed.append(str(f.relative_to(pub)))
+        if sub_pat.search(t):
+            insecure.append(str(f.relative_to(pub)))
 
     fns_router = (out_dir / "functions" / "[[path]].js").is_file()
     r2_bytes = sum(m.get("bytes", 0) for m in r2man.values())
@@ -98,12 +108,15 @@ def verify(cfg: SiteConfig, work_dir: Path, out_dir: Path, log=print) -> bool:
         f"- functions router present: {fns_router}  (route-map entries: {len(rmap)})",
         f"- MISSING in build: {len(missing)}",
         f"- mixed-content (http://{cfg.origin_host}) in output: {len(mixed)}",
+        f"- pages loading something over http: {len(insecure)}",
         "",
     ]
     if missing:
         report += ["## missing", "", *[f"- {m}" for m in missing[:500]], ""]
     if mixed:
         report += ["## mixed-content files", "", *[f"- {m}" for m in mixed[:500]], ""]
+    if insecure:
+        report += ["## loads over http", "", *[f"- {m}" for m in insecure[:500]], ""]
     if errors:
         report += ["## crawl errors", "",
                    *[f"- {e.get('requested')}: {e.get('error')}" for e in errors[:200]], ""]
@@ -112,7 +125,7 @@ def verify(cfg: SiteConfig, work_dir: Path, out_dir: Path, log=print) -> bool:
     (arch / "verify-report.md").write_text("\n".join(report), encoding="utf-8")
 
     clean = not missing and not mixed
-    log("\n".join(report[1:11]))
+    log("\n".join(report[1:12]))
     log(f"verify {'PASS' if clean else 'ISSUES'} -> {arch / 'verify-report.md'}")
     return clean
 

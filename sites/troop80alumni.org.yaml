@@ -50,3 +50,8 @@ html_replacements:
     replace: ''
   - pattern: ' id="today"'       # the calendar would mark the crawl date forever
     replace: ''
+  # both were requested over http, which browsers block on an https page
+  - pattern: '(?s)<script type="text/javascript">\s*window\._wpemojiSettings.*?</script>'
+    replace: ''
+  - pattern: 'http://(?=\d\.gravatar\.com)'
+    replace: 'https://'
