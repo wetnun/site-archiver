@@ -1,0 +1,53 @@
+domain: thumpin.wetnun.net
+origin: http://thumpin.wetnun.net
+github_org: wetnun
+staging: true                # review build; set false at cutover
+repo_name: thumpin           # GitHub repo + Pages project name
+
+# Gallery v1 (PHP): /albums.php?set_albumListPage=N, /<album>?page=N,
+# /<album>/<photo>, /<album>/<photo>?full=1, files under /albums/.
+seeds:
+  - /
+  - /albums.php
+  - /albums.php?set_albumListPage=2
+
+url_enumeration: []
+
+crawl:
+  connect_ip: 173.203.211.105  # this site's server, bypassing DNS and Cloudflare
+  timeout_s: 90
+  delay_ms: 1000               # old server (Apache 2.2), be gentle
+  max_pages: 30000
+  max_per_signature: 5000
+  drop_query_params:
+    - PHPSESSID
+    - GallerySession
+    - noCount                  # "don't count this view" variant of the same page
+  exclude_paths:
+    - "*login.php*"
+    - "*slideshow*"
+    - "*rss.php*"
+    - "*search.php*"
+    - "*ecard*"
+    - "*add_comment*"
+    - "*view_album.php*"       # form targets, not pages
+    - "*view_photo.php*"
+    - "*/popups/*"
+    - "*gallery_popup*"
+
+rewrite:
+  https_internal: true
+  keep_external_http: true
+  neutralize_forms: true
+
+r2:
+  bucket: old-sites
+  key_prefix: thumpin.wetnun.net
+  public_base: https://pub-55b43e9b8d624769bc634e7f87252764.r2.dev   # test URL; custom assets domain at cutover
+  getfile_mode: redirect
+
+lfs_patterns:
+  - "*.zip"
+  - "*.pdf"
+
+redirects: []

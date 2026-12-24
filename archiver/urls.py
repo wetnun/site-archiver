@@ -111,6 +111,7 @@ _CT_EXT = {
     "text/plain": "txt", "text/css": "css", "text/xml": "xml",
     "application/xml": "xml", "application/json": "json",
     "application/javascript": "js", "text/javascript": "js",
+    "application/x-javascript": "js",
     "image/jpeg": "jpg", "image/pjpeg": "jpg", "image/png": "png",
     "image/gif": "gif", "image/webp": "webp", "image/bmp": "bmp",
     "image/x-ms-bmp": "bmp", "image/svg+xml": "svg", "image/tiff": "tif",

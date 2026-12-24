@@ -70,7 +70,7 @@ class R2Cfg:
     # content-types that STAY in the repo; everything else is offloaded to R2:
     keep_content_types: list[str] = dataclasses.field(default_factory=lambda: [
         "text/html", "application/xhtml+xml", "text/css", "text/javascript",
-        "application/javascript", "text/xml", "application/xml",
+        "application/javascript", "application/x-javascript", "text/xml", "application/xml",
         "application/json", "image/svg+xml",
         # tiny root-level files that must be served directly, not redirected
         "text/plain", "image/x-icon", "image/vnd.microsoft.icon",

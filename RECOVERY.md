@@ -415,3 +415,7 @@ whether to exclude the shape or raise its cap. Don't assume a trip means junk.
 ## Order after wetnun.net (2026-12-23)
 1. thumpin.wetnun.net - Gallery v1 (PHP, path-style album URLs), 173.203.211.105, about 31 albums / 2,600 items (from the album list). Not crawled yet.
 2. bible.wetnun.net - user fixed its DNS; loads over http.
+
+## thumpin.wetnun.net - crawl started (2026-12-23)
+- Config sites/thumpin.wetnun.net.yaml (Gallery v1, connect_ip 173.203.211.105, 1 req/s). Resume with `archiver crawl thumpin.wetnun.net` (no --fresh).
+- Then build, verify, upload-assets, publish; repo/Pages name thumpin.
